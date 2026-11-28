@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0
+#include "t32pro.dtsi"
+
+/*
+ * The CW080 (PRJ010) is the T32 Pro's die in a QFN90 package, told apart by
+ * the version byte of its eFuse. The vendor kernel describes it with the
+ * T32 Pro's clocks, interrupts and register windows; the package has no MAC
+ * pins, so the MAC stays disabled and boards never enable it.
+ */
+/ {
+	compatible = "ingenic,cw080";
+
+	/* the RISC-V core's mailbox and memory, a platform device of the ISP firmware */
+	riscv: riscv@12210000 {
+		compatible = "ingenic,cw080-riscv";
+		reg = <0x12210000 0x10000>, <0x12220000 0x10000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <4>;
+		interrupt-names = "riscv";
+
+		clocks = <&cgu T33_CLK_RISCV>;
+		clock-names = "riscv";
+
+		status = "disabled";
+	};
+};
