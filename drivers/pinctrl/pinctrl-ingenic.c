@@ -216,10 +216,14 @@ static inline bool ingenic_has_port_shadow(const struct ingenic_pinctrl *jzpc)
 	return jzpc->info->version == ID_T32;
 }
 
-/* The A1 has the T32's pull registers, but writes a pin change to its port directly */
+/*
+ * The A1 has the T32's pull registers, but writes a pin change to its port
+ * directly. The T23 and T31 have them too, on top of the X1000's shadow group.
+ */
 static inline bool ingenic_has_split_pull(const struct ingenic_pinctrl *jzpc)
 {
-	return jzpc->info->version == ID_T32 || jzpc->info->version == ID_A1;
+	return jzpc->info->version == ID_T32 || jzpc->info->version == ID_A1 ||
+	       jzpc->info->version == ID_T23 || jzpc->info->version == ID_T31;
 }
 
 static inline bool ingenic_has_shadow(const struct ingenic_pinctrl *jzpc)
