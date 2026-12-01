@@ -3261,7 +3261,7 @@ static const struct group_desc t21_groups[] = {
 	INGENIC_PIN_GROUP("pwm3-pc12", t21_pwm3_pc12, 1),
 	INGENIC_PIN_GROUP("pwm4-pc13", t21_pwm4_pc13, 1),
 	INGENIC_PIN_GROUP("pwm5-pc14", t21_pwm5_pc14, 1),
-	INGENIC_PIN_GROUP("pwm6-pc15", t21_pwm6_pc15, 0),
+	INGENIC_PIN_GROUP("pwm6-pc15", t21_pwm6_pc15, 1),
 	INGENIC_PIN_GROUP("pwm7-pc16", t21_pwm7_pc16, 1),
 	INGENIC_PIN_GROUP("cim-pclk", t21_cim_pclk, 1),
 	INGENIC_PIN_GROUP("cim-mclk", t21_cim_mclk, 1),
