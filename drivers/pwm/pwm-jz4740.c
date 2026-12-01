@@ -280,6 +280,7 @@ static const struct soc_info x1000_soc_info = {
 
 static const struct soc_info t10_soc_info = {
 	.num_pwms = 4,
+	.count_includes_tdfr = true,
 };
 
 static const struct soc_info t40_soc_info = {
@@ -293,7 +294,9 @@ static const struct of_device_id jz4740_pwm_dt_ids[] = {
 	{ .compatible = "ingenic,x1000-pwm", .data = &x1000_soc_info },
 	{ .compatible = "ingenic,t10-pwm", .data = &t10_soc_info },
 	{ .compatible = "ingenic,t20-pwm", .data = &t10_soc_info },
+	{ .compatible = "ingenic,t21-pwm", .data = &t40_soc_info },
 	{ .compatible = "ingenic,t23-pwm", .data = &t10_soc_info },
+	{ .compatible = "ingenic,t30-pwm", .data = &t40_soc_info },
 	{ .compatible = "ingenic,t31-pwm", .data = &t10_soc_info },
 	{ .compatible = "ingenic,t40-pwm", .data = &t40_soc_info },
 	{ }
