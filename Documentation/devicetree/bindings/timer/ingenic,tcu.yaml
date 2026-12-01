@@ -223,7 +223,7 @@ patternProperties:
         maxItems: 1
 
       clocks:
-        minItems: 6
+        minItems: 4
         maxItems: 8
 
       clock-names:
@@ -236,7 +236,7 @@ patternProperties:
           - const: timer5
           - const: timer6
           - const: timer7
-        minItems: 6
+        minItems: 4
 
     required:
       - compatible
