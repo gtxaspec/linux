@@ -129,13 +129,8 @@
 			clocks = <&tcu TCU_CLK_TIMER0>,
 				 <&tcu TCU_CLK_TIMER1>,
 				 <&tcu TCU_CLK_TIMER2>,
-				 <&tcu TCU_CLK_TIMER3>,
-				 <&tcu TCU_CLK_TIMER4>,
-				 <&tcu TCU_CLK_TIMER5>,
-				 <&tcu TCU_CLK_TIMER6>,
-				 <&tcu TCU_CLK_TIMER7>;
-			clock-names = "timer0", "timer1", "timer2", "timer3",
-				      "timer4", "timer5", "timer6", "timer7";
+				 <&tcu TCU_CLK_TIMER3>;
+			clock-names = "timer0", "timer1", "timer2", "timer3";
 		};
 
 		ost: timer@e0 {
