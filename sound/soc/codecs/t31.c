@@ -59,10 +59,9 @@
 #define T31_CAFG_MAX_GAIN	GENMASK(5, 3)
 #define T31_CSRR_RATE		GENMASK(2, 0)
 
-/* The levels the codec has been run at so far: -3 dB out, +19.5 dB in */
+/* The levels the codec has been run at so far: -3 dB out */
 #define T31_HP_GAIN_DEFAULT	0x18
-#define T31_ALC_GAIN_DEFAULT	0x19
-#define T31_BOOST_DEFAULT	2
+
 
 struct t31_step {
 	u16 reg;
@@ -174,7 +173,24 @@ static const struct {
 	{ T31_CAFG, T31_CAFG_ALC | T31_CAFG_MAX_GAIN | GENMASK(2, 0) },
 };
 
+/* What differs between the SoCs that have this codec: its default gains */
+struct t31_info {
+	u8 boost;
+	u8 alc_gain;
+};
+
+static const struct t31_info t31_info = {
+	.boost = 2,
+	.alc_gain = 0x19,
+};
+
+static const struct t31_info t23_info = {
+	.boost = 0,
+	.alc_gain = 0x10,
+};
+
 struct t31_codec {
+	const struct t31_info *info;
 	struct regmap *regmap;
 	struct clk *clk;
 	struct gpio_desc *spk_en;
@@ -333,11 +349,11 @@ static int t31_power_up(struct t31_codec *t31)
 		regmap_update_bits(t31->regmap, T31_CMICCR,
 				   T31_CMICCR_ALC_UNMUTE, T31_CMICCR_ALC_UNMUTE);
 		regmap_update_bits(t31->regmap, T31_CALCGR, T31_CALCGR_GAIN,
-				   T31_ALC_GAIN_DEFAULT);
+				   t31->info->alc_gain);
 		regmap_update_bits(t31->regmap, T31_CMICGAINR,
 				   T31_CMICGAINR_BOOST,
 				   FIELD_PREP(T31_CMICGAINR_BOOST,
-					      T31_BOOST_DEFAULT));
+					      t31->info->boost));
 		t31->powered = true;
 	}
 	mutex_unlock(&t31->lock);
@@ -546,6 +562,7 @@ static int t31_probe(struct platform_device *pdev)
 	if (!t31)
 		return -ENOMEM;
 
+	t31->info = device_get_match_data(dev);
 	mutex_init(&t31->lock);
 
 	regs = devm_platform_ioremap_resource(pdev, 0);
@@ -575,7 +592,8 @@ static int t31_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id t31_of_match[] = {
-	{ .compatible = "ingenic,t31-acodec" },
+	{ .compatible = "ingenic,t23-acodec", .data = &t23_info },
+	{ .compatible = "ingenic,t31-acodec", .data = &t31_info },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, t31_of_match);
