@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include <dt-bindings/gpio/gpio.h>
+
+#include "thingino-t31.dts"
+#include "t31-asoc.dtsi"
+
+/ {
+	model = "Wyze Cam v3 (T31X), ALSA audio";
+};
+
+&codec {
+	spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+};
