@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t33.dts"
+#include "t33-asoc.dtsi"
+
+/ {
+	model = "Thingino T33 Generic Board, ALSA audio";
+};
