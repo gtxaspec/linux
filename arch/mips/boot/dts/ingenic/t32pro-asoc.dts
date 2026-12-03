@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t32pro.dts"
+#include "t32pro-asoc.dtsi"
+
+/ {
+	model = "Thingino T32 Pro Generic Board, ALSA audio";
+};

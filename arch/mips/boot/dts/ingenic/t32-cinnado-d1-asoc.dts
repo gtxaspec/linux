@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t32-cinnado-d1.dts"
+#include "t32-asoc.dtsi"
+
+/ {
+	model = "Cinnado D1 (T32LQ), ALSA audio";
+};
