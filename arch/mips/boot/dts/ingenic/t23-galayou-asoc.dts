@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t23.dts"
+#include "t23-asoc.dtsi"
+
+/ {
+	model = "Galayou Y4 (T23N), ALSA audio";
+};
