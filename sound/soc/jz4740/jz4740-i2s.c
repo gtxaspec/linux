@@ -614,11 +614,34 @@ static int jz4740_i2s_init_regmap_fields(struct device *dev,
 	return 0;
 }
 
+static bool jz4740_i2s_readable_reg(struct device *dev, unsigned int reg)
+{
+	switch (reg) {
+	case JZ_REG_AIC_CONF:
+	case JZ_REG_AIC_CTRL:
+	case JZ_REG_AIC_I2S_FMT:
+	case JZ_REG_AIC_FIFO_STATUS:
+	case JZ_REG_AIC_I2S_STATUS:
+	case JZ_REG_AIC_CLK_DIV:
+	case JZ_REG_AIC_FIFO:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool jz4740_i2s_precious_reg(struct device *dev, unsigned int reg)
+{
+	return reg == JZ_REG_AIC_FIFO;
+}
+
 static const struct regmap_config jz4740_i2s_regmap_config = {
 	.reg_bits	= 32,
 	.reg_stride	= 4,
 	.val_bits	= 32,
 	.max_register	= JZ_REG_AIC_FIFO,
+	.readable_reg	= jz4740_i2s_readable_reg,
+	.precious_reg	= jz4740_i2s_precious_reg,
 };
 
 static int jz4740_i2s_dev_probe(struct platform_device *pdev)
