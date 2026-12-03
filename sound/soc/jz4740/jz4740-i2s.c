@@ -734,6 +734,7 @@ static const struct of_device_id jz4740_of_matches[] = {
 	{ .compatible = "ingenic,t31-i2s", .data = &t31_i2s_soc_info },
 	{ .compatible = "ingenic,t32-i2s", .data = &t32_i2s_soc_info },
 	{ .compatible = "ingenic,t33-i2s", .data = &t33_i2s_soc_info },
+	{ .compatible = "ingenic,t40-i2s", .data = &t31_i2s_soc_info },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, jz4740_of_matches);
