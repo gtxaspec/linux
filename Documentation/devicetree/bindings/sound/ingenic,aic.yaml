@@ -120,6 +120,13 @@ properties:
           - const: ingenic,jz4725b-i2s
           - const: ingenic,jz4740-i2s
 
+  ingenic,mono-capture-slot:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [1, 2]
+    description: Slot of the I2S frame a mono capture is taken from, 1 for
+      the right one and 2 for the left one, where a board wires the
+      microphone to the other channel than the SoC's default.
+
   '#sound-dai-cells':
     const: 0
 

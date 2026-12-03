@@ -108,6 +108,7 @@ struct jz4740_i2s {
 	struct regmap_field *field_i2sdiv_playback;
 
 	struct clk *clk_aic;
+	unsigned int mono_capture_slot;
 	struct clk_bulk_data i2s_clks[4];
 	int num_i2s_clks;
 
@@ -333,7 +334,7 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 			/* The slot the codec's ADC sends its channel in */
 			if (params_channels(params) == 1)
 				ctrl |= FIELD_PREP(JZ_AIC_CTRL_MONO_CAPTURE_SLOT,
-						   i2s->soc_info->mono_capture_slot);
+						   i2s->mono_capture_slot);
 		}
 
 		div_field = i2s->field_i2sdiv_capture;
@@ -836,6 +837,9 @@ static int jz4740_i2s_dev_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	i2s->soc_info = device_get_match_data(dev);
+	i2s->mono_capture_slot = i2s->soc_info->mono_capture_slot;
+	device_property_read_u32(dev, "ingenic,mono-capture-slot",
+				 &i2s->mono_capture_slot);
 
 	regs = devm_platform_get_and_ioremap_resource(pdev, 0, &mem);
 	if (IS_ERR(regs))
