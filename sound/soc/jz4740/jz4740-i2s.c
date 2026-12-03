@@ -30,6 +30,7 @@
 #define JZ_REG_AIC_CLK_DIV	0x30
 #define JZ_REG_AIC_FIFO		0x34
 
+#define JZ_AIC_CONF_INTERNAL_CODEC_SEL	BIT(7)
 #define JZ_AIC_CONF_OVERFLOW_PLAY_LAST	BIT(6)
 #define JZ_AIC_CONF_INTERNAL_CODEC	BIT(5)
 #define JZ_AIC_CONF_I2S			BIT(4)
@@ -38,10 +39,12 @@
 #define JZ_AIC_CONF_SYNC_CLK_MASTER	BIT(1)
 #define JZ_AIC_CONF_ENABLE		BIT(0)
 
+#define JZ_AIC_CTRL_OUTPUT_CHANNELS	GENMASK(26, 24)
 #define JZ_AIC_CTRL_OUTPUT_SAMPLE_SIZE	GENMASK(21, 19)
 #define JZ_AIC_CTRL_INPUT_SAMPLE_SIZE	GENMASK(18, 16)
 #define JZ_AIC_CTRL_ENABLE_RX_DMA	BIT(15)
 #define JZ_AIC_CTRL_ENABLE_TX_DMA	BIT(14)
+#define JZ_AIC_CTRL_MONO_CAPTURE_SLOT	GENMASK(13, 12)
 #define JZ_AIC_CTRL_MONO_TO_STEREO	BIT(11)
 #define JZ_AIC_CTRL_SWITCH_ENDIANNESS	BIT(10)
 #define JZ_AIC_CTRL_SIGNED_TO_UNSIGNED	BIT(9)
@@ -55,6 +58,7 @@
 #define JZ_AIC_CTRL_ENABLE_PLAYBACK	BIT(1)
 #define JZ_AIC_CTRL_ENABLE_CAPTURE	BIT(0)
 
+#define JZ_AIC_I2S_FMT_RIGHT_FIRST	BIT(17)
 #define JZ_AIC_I2S_FMT_DISABLE_BIT_CLK	BIT(12)
 #define JZ_AIC_I2S_FMT_DISABLE_BIT_ICLK	BIT(13)
 #define JZ_AIC_I2S_FMT_ENABLE_SYS_CLK	BIT(4)
@@ -71,6 +75,21 @@ struct i2s_soc_info {
 	struct reg_field field_i2sdiv_playback;
 
 	bool shared_fifo_flush;
+
+	/*
+	 * The I2S clocks are CPM dividers with their own gates, one for each
+	 * direction, and the DAI is a clock consumer of the internal codec,
+	 * which gets its MCLK from the AIC.
+	 */
+	bool cpm_i2s_clocks;
+
+	/* The channel count is an AICCR field and mono capture picks a slot */
+	bool channel_fields;
+
+	unsigned int conf_extra;
+	unsigned int fmt_extra;
+	unsigned int tx_fifo_thresh;
+	unsigned int tx_maxburst;
 };
 
 struct jz4740_i2s {
@@ -82,7 +101,8 @@ struct jz4740_i2s {
 	struct regmap_field *field_i2sdiv_playback;
 
 	struct clk *clk_aic;
-	struct clk *clk_i2s;
+	struct clk_bulk_data i2s_clks[4];
+	int num_i2s_clks;
 
 	struct snd_dmaengine_dai_dma_data playback_dma_data;
 	struct snd_dmaengine_dai_dma_data capture_dma_data;
@@ -120,7 +140,7 @@ static int jz4740_i2s_startup(struct snd_pcm_substream *substream,
 	if (i2s->soc_info->shared_fifo_flush)
 		regmap_set_bits(i2s->regmap, JZ_REG_AIC_CTRL, JZ_AIC_CTRL_TFLUSH);
 
-	ret = clk_prepare_enable(i2s->clk_i2s);
+	ret = clk_bulk_prepare_enable(i2s->num_i2s_clks, i2s->i2s_clks);
 	if (ret)
 		return ret;
 
@@ -138,7 +158,7 @@ static void jz4740_i2s_shutdown(struct snd_pcm_substream *substream,
 
 	regmap_clear_bits(i2s->regmap, JZ_REG_AIC_CONF, JZ_AIC_CONF_ENABLE);
 
-	clk_disable_unprepare(i2s->clk_i2s);
+	clk_bulk_disable_unprepare(i2s->num_i2s_clks, i2s->i2s_clks);
 }
 
 static int jz4740_i2s_trigger(struct snd_pcm_substream *substream, int cmd,
@@ -210,6 +230,8 @@ static int jz4740_i2s_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 	default:
 		return -EINVAL;
 	}
+
+	format |= i2s->soc_info->fmt_extra;
 
 	regmap_update_bits(i2s->regmap, JZ_REG_AIC_CONF, conf_mask, conf);
 	regmap_write(i2s->regmap, JZ_REG_AIC_I2S_FMT, format);
@@ -286,12 +308,25 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 		else
 			ctrl &= ~JZ_AIC_CTRL_MONO_TO_STEREO;
 
+		if (i2s->soc_info->channel_fields) {
+			ctrl &= ~JZ_AIC_CTRL_OUTPUT_CHANNELS;
+			ctrl |= FIELD_PREP(JZ_AIC_CTRL_OUTPUT_CHANNELS,
+					   params_channels(params) - 1);
+		}
+
 		div_field = i2s->field_i2sdiv_playback;
 		i2sdiv_max = GENMASK(i2s->soc_info->field_i2sdiv_playback.msb,
 				     i2s->soc_info->field_i2sdiv_playback.lsb);
 	} else {
 		ctrl &= ~JZ_AIC_CTRL_INPUT_SAMPLE_SIZE;
 		ctrl |= FIELD_PREP(JZ_AIC_CTRL_INPUT_SAMPLE_SIZE, sample_size);
+
+		if (i2s->soc_info->channel_fields) {
+			ctrl &= ~JZ_AIC_CTRL_MONO_CAPTURE_SLOT;
+			/* The codec's ADC is the right slot */
+			if (params_channels(params) == 1)
+				ctrl |= FIELD_PREP(JZ_AIC_CTRL_MONO_CAPTURE_SLOT, 1);
+		}
 
 		div_field = i2s->field_i2sdiv_capture;
 		i2sdiv_max = GENMASK(i2s->soc_info->field_i2sdiv_capture.msb,
@@ -303,8 +338,18 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 	 * If the codec is supplying both clocks then the divider output is
 	 * unused, and we don't want it to limit the allowed sample rates.
 	 */
-	if (conf & (JZ_AIC_CONF_BIT_CLK_MASTER | JZ_AIC_CONF_SYNC_CLK_MASTER)) {
-		div = jz4740_i2s_get_i2sdiv(clk_get_rate(i2s->clk_i2s),
+	if (i2s->soc_info->cpm_i2s_clocks) {
+		int i, ret;
+
+		/* Both dividers, so the codec has one MCLK for either stream */
+		for (i = 0; i < 2; i++) {
+			ret = clk_set_rate(i2s->i2s_clks[2 + i].clk,
+					   params_rate(params) * 256);
+			if (ret)
+				return ret;
+		}
+	} else if (conf & (JZ_AIC_CONF_BIT_CLK_MASTER | JZ_AIC_CONF_SYNC_CLK_MASTER)) {
+		div = jz4740_i2s_get_i2sdiv(clk_get_rate(i2s->i2s_clks[0].clk),
 					    params_rate(params), i2sdiv_max);
 		if (div < 0)
 			return div;
@@ -421,13 +466,45 @@ static const struct i2s_soc_info jz4780_i2s_soc_info = {
 	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
 };
 
+static struct snd_soc_dai_driver t31_i2s_dai = {
+	.playback = {
+		.channels_min = 1,
+		.channels_max = 2,
+		.rates = SNDRV_PCM_RATE_CONTINUOUS,
+		.formats = JZ4740_I2S_FMTS,
+	},
+	.capture = {
+		.channels_min = 1,
+		.channels_max = 2,
+		.rates = SNDRV_PCM_RATE_CONTINUOUS,
+		.formats = JZ4740_I2S_FMTS,
+	},
+	.symmetric_rate = 1,
+	.ops = &jz4740_i2s_dai_ops,
+};
+
+static const struct i2s_soc_info t31_i2s_soc_info = {
+	.dai			= &t31_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.channel_fields		= true,
+	.conf_extra		= JZ_AIC_CONF_INTERNAL_CODEC_SEL,
+	.fmt_extra		= JZ_AIC_I2S_FMT_ENABLE_SYS_CLK |
+				  JZ_AIC_I2S_FMT_RIGHT_FIRST,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
 static int jz4740_i2s_suspend(struct snd_soc_component *component)
 {
 	struct jz4740_i2s *i2s = snd_soc_component_get_drvdata(component);
 
 	if (snd_soc_component_active(component)) {
 		regmap_clear_bits(i2s->regmap, JZ_REG_AIC_CONF, JZ_AIC_CONF_ENABLE);
-		clk_disable_unprepare(i2s->clk_i2s);
+		clk_bulk_disable_unprepare(i2s->num_i2s_clks, i2s->i2s_clks);
 	}
 
 	clk_disable_unprepare(i2s->clk_aic);
@@ -445,7 +522,7 @@ static int jz4740_i2s_resume(struct snd_soc_component *component)
 		return ret;
 
 	if (snd_soc_component_active(component)) {
-		ret = clk_prepare_enable(i2s->clk_i2s);
+		ret = clk_bulk_prepare_enable(i2s->num_i2s_clks, i2s->i2s_clks);
 		if (ret) {
 			clk_disable_unprepare(i2s->clk_aic);
 			return ret;
@@ -470,10 +547,12 @@ static int jz4740_i2s_probe(struct snd_soc_component *component)
 
 	regmap_write(i2s->regmap, JZ_REG_AIC_CONF,
 		     JZ_AIC_CONF_OVERFLOW_PLAY_LAST |
-		     JZ_AIC_CONF_I2S | JZ_AIC_CONF_INTERNAL_CODEC);
+		     JZ_AIC_CONF_I2S | JZ_AIC_CONF_INTERNAL_CODEC |
+		     i2s->soc_info->conf_extra);
 
 	regmap_field_write(i2s->field_rx_fifo_thresh, 7);
-	regmap_field_write(i2s->field_tx_fifo_thresh, 8);
+	regmap_field_write(i2s->field_tx_fifo_thresh,
+			   i2s->soc_info->tx_fifo_thresh ?: 8);
 
 	return 0;
 }
@@ -500,6 +579,7 @@ static const struct of_device_id jz4740_of_matches[] = {
 	{ .compatible = "ingenic,jz4770-i2s", .data = &jz4770_i2s_soc_info },
 	{ .compatible = "ingenic,jz4780-i2s", .data = &jz4780_i2s_soc_info },
 	{ .compatible = "ingenic,x1000-i2s", .data = &x1000_i2s_soc_info },
+	{ .compatible = "ingenic,t31-i2s", .data = &t31_i2s_soc_info },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, jz4740_of_matches);
@@ -547,7 +627,7 @@ static int jz4740_i2s_dev_probe(struct platform_device *pdev)
 	struct jz4740_i2s *i2s;
 	struct resource *mem;
 	void __iomem *regs;
-	int ret;
+	int i, ret;
 
 	i2s = devm_kzalloc_obj(dev, *i2s);
 	if (!i2s)
@@ -559,19 +639,33 @@ static int jz4740_i2s_dev_probe(struct platform_device *pdev)
 	if (IS_ERR(regs))
 		return PTR_ERR(regs);
 
-	i2s->playback_dma_data.maxburst = 16;
+	i2s->playback_dma_data.maxburst = i2s->soc_info->tx_maxburst ?: 16;
 	i2s->playback_dma_data.addr = mem->start + JZ_REG_AIC_FIFO;
 
 	i2s->capture_dma_data.maxburst = 16;
 	i2s->capture_dma_data.addr = mem->start + JZ_REG_AIC_FIFO;
 
-	i2s->clk_aic = devm_clk_get(dev, "aic");
+	i2s->clk_aic = devm_clk_get(dev, i2s->soc_info->cpm_i2s_clocks ?
+				    "gate_aic" : "aic");
 	if (IS_ERR(i2s->clk_aic))
 		return PTR_ERR(i2s->clk_aic);
 
-	i2s->clk_i2s = devm_clk_get(dev, "i2s");
-	if (IS_ERR(i2s->clk_i2s))
-		return PTR_ERR(i2s->clk_i2s);
+	if (i2s->soc_info->cpm_i2s_clocks) {
+		static const char * const names[] = {
+			"ce_i2st", "ce_i2sr", "div_i2st", "div_i2sr",
+		};
+
+		for (i = 0; i < ARRAY_SIZE(names); i++)
+			i2s->i2s_clks[i].id = names[i];
+		i2s->num_i2s_clks = ARRAY_SIZE(names);
+	} else {
+		i2s->i2s_clks[0].id = "i2s";
+		i2s->num_i2s_clks = 1;
+	}
+
+	ret = devm_clk_bulk_get(dev, i2s->num_i2s_clks, i2s->i2s_clks);
+	if (ret)
+		return ret;
 
 	i2s->regmap = devm_regmap_init_mmio(&pdev->dev, regs,
 					    &jz4740_i2s_regmap_config);
