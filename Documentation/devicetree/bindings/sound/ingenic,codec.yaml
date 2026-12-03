@@ -68,6 +68,11 @@ properties:
       a playback stream runs, when the board has one amplifier per channel.
       Then spk-gpios is the one of the left channel.
 
+  ingenic,left-mic:
+    type: boolean
+    description: The microphone is wired to the left ADC channel instead of
+      the right one. Only the T40 codec has both.
+
   '#sound-dai-cells':
     const: 0
 

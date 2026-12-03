@@ -51,6 +51,7 @@
 #define T40_HPGAIN	0x0ac
 #define T40_CSRR	0x110
 #define T40_CSRR2	0x150
+#define T40_CAFG_L	0x124
 #define T40_CAFG_R	0x164
 
 #define T40_CACR_VALID_LEN	GENMASK(6, 5)
@@ -61,6 +62,9 @@
 #define T40_HPDRV_UNMUTE	BIT(6)
 #define T40_HPGAIN_GAIN		GENMASK(4, 0)
 #define T40_CGAINLR_ALC_R	BIT(4)
+#define T40_CGAINLR_ALC_L	BIT(5)
+#define T40_CMICCR_UNMUTE_L	BIT(7)
+#define T40_CMICGAINR_BOOST_L	GENMASK(7, 6)
 #define T40_CAFG_ALC		BIT(6)
 #define T40_CSRR_RATE		GENMASK(2, 0)
 
@@ -137,6 +141,45 @@ static const struct t40_step t40_adc_seq[] = {
 	{ /* sentinel */ }
 };
 
+/*
+ * The left microphone alone, as the vendor driver brings it up when it is
+ * asked for the left channel; the mute and gain fields are the controls'.
+ */
+static const struct t40_step t40_adc_left_seq[] = {
+	STEP(T40_CACR, BIT(0), BIT(0), 1),
+	STEP(T40_CACR, GENMASK(4, 3), 0x02 << 3, 1),
+	STEP(T40_CACR2, GENMASK(5, 0), 0x3e, 1),
+	STEP(T40_CAACR, BIT(4), BIT(4), 1),
+	STEP(T40_CMICGAINR, GENMASK(3, 0), 0x07, 1),
+	STEP(T40_CAACR, BIT(3), BIT(3), 1),
+	STEP(T40_CAACR, GENMASK(2, 0), 0x00, 1),
+	STEP(T40_CMICCR, BIT(5), BIT(5), 1),
+	STEP(T40_CALCGR, BIT(2), BIT(2), 1),
+	STEP(T40_CALCGR, BIT(3), BIT(3), 1),
+	STEP(T40_ADCPWR, BIT(6), BIT(6), 1),
+	STEP(T40_ADCPWR, BIT(5), BIT(5), 1),
+	STEP(T40_ADCPWR, BIT(4), BIT(4), 1),
+	STEP(T40_ADCPWR, BIT(7), BIT(7), 1),
+	STEP(T40_CMICCR, BIT(6), BIT(6), 1),
+	STEP(T40_CMICCR, BIT(4), 0, 21),
+	STEP(T40_CMICGAINR, GENMASK(3, 0), 0x03, 11),
+	{ /* sentinel */ }
+};
+
+static const struct t40_step t40_adc_left_off_seq[] = {
+	STEP(T40_CMICCR, BIT(4), 0, 1),
+	STEP(T40_ADCPWR, BIT(5), 0, 1),
+	STEP(T40_ADCPWR, BIT(6), 0, 1),
+	STEP(T40_CALCGR, BIT(5), 0, 1),
+	STEP(T40_CALCGR, BIT(4), 0, 1),
+	STEP(T40_CMICCR, BIT(5), 0, 1),
+	STEP(T40_CAACR, BIT(4), 0, 1),
+	STEP(T40_ADCPWR, BIT(4), 0, 1),
+	STEP(T40_ADCPWR, BIT(7), 0, 1),
+	STEP(T40_CMICCR, BIT(6), 0, 21),
+	{ /* sentinel */ }
+};
+
 /* Both channels, whichever was on */
 static const struct t40_step t40_adc_off_seq[] = {
 	STEP(T40_CMICCR, BIT(0), 0, 1),
@@ -210,6 +253,11 @@ static const struct {
 	{ T40_CMICGAINR, T40_CMICGAINR_BOOST_R },
 	{ T40_CGAINLR, T40_CGAINLR_ALC_R },
 	{ T40_CAFG_R, 0x7f },
+	{ T40_CANACR, T40_CANACR2_GAIN },
+	{ T40_CMICCR, T40_CMICCR_UNMUTE_L },
+	{ T40_CMICGAINR, T40_CMICGAINR_BOOST_L },
+	{ T40_CGAINLR, T40_CGAINLR_ALC_L },
+	{ T40_CAFG_L, 0x7f },
 };
 
 struct t40_codec {
@@ -220,6 +268,7 @@ struct t40_codec {
 	bool powered;
 	bool restore;
 	bool dac_on;
+	bool left;
 	bool hp_muted;
 	u8 saved[ARRAY_SIZE(t40_saved_fields)];
 };
@@ -265,6 +314,52 @@ static int t40_hp_switch_put(struct snd_kcontrol *kcontrol,
 	mutex_unlock(&t40->lock);
 
 	return changed;
+}
+
+static int t40_alc_get_reg(struct snd_kcontrol *kcontrol,
+			   struct snd_ctl_elem_value *ucontrol, unsigned int reg)
+{
+	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+	struct t40_codec *t40 = snd_soc_component_get_drvdata(component);
+	unsigned int val;
+
+	regmap_read(t40->regmap, reg, &val);
+	ucontrol->value.integer.value[0] = !!(val & T40_CAFG_ALC);
+
+	return 0;
+}
+
+static int t40_alc_put_reg(struct snd_kcontrol *kcontrol,
+			   struct snd_ctl_elem_value *ucontrol,
+			   unsigned int reg, unsigned int gainen)
+{
+	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+	struct t40_codec *t40 = snd_soc_component_get_drvdata(component);
+	unsigned int on = !!ucontrol->value.integer.value[0];
+	bool changed = false;
+	int ret;
+
+	ret = regmap_update_bits_check(t40->regmap, reg, T40_CAFG_ALC,
+				       on ? T40_CAFG_ALC : 0, &changed);
+	if (ret)
+		return ret;
+
+	regmap_update_bits(t40->regmap, T40_CGAINLR, gainen, on ? gainen : 0);
+
+	return changed;
+}
+
+static int t40_alc_left_get(struct snd_kcontrol *kcontrol,
+			    struct snd_ctl_elem_value *ucontrol)
+{
+	return t40_alc_get_reg(kcontrol, ucontrol, T40_CAFG_L);
+}
+
+static int t40_alc_left_put(struct snd_kcontrol *kcontrol,
+			    struct snd_ctl_elem_value *ucontrol)
+{
+	return t40_alc_put_reg(kcontrol, ucontrol, T40_CAFG_L,
+			       T40_CGAINLR_ALC_L);
 }
 
 /*
@@ -313,6 +408,10 @@ static const struct snd_kcontrol_new t40_controls[] = {
 	SOC_SINGLE_TLV("Playback Volume", T40_HPGAIN, 0, 0x1f, 0, t40_hp_tlv),
 	SOC_SINGLE_EXT("Playback Switch", SND_SOC_NOPM, 0, 1, 0,
 		       t40_hp_switch_get, t40_hp_switch_put),
+};
+
+/* The right microphone, which the boards have been run on so far */
+static const struct snd_kcontrol_new t40_right_controls[] = {
 	SOC_SINGLE_TLV("Capture Volume", T40_CANACR2, 0, 0x1f, 0, t40_alc_tlv),
 	SOC_SINGLE("Capture Switch", T40_CMICCR, 3, 1, 0),
 	SOC_SINGLE("Mic Boost Volume", T40_CMICGAINR, 4, 3, 0),
@@ -320,6 +419,16 @@ static const struct snd_kcontrol_new t40_controls[] = {
 		       t40_alc_put),
 	SOC_SINGLE("ALC Max Gain Volume", T40_CAFG_R, 3, 7, 0),
 	SOC_SINGLE("ALC Min Gain Volume", T40_CAFG_R, 0, 7, 0),
+};
+
+static const struct snd_kcontrol_new t40_left_controls[] = {
+	SOC_SINGLE_TLV("Capture Volume", T40_CANACR, 0, 0x1f, 0, t40_alc_tlv),
+	SOC_SINGLE("Capture Switch", T40_CMICCR, 7, 1, 0),
+	SOC_SINGLE("Mic Boost Volume", T40_CMICGAINR, 6, 3, 0),
+	SOC_SINGLE_EXT("ALC Switch", SND_SOC_NOPM, 0, 1, 0, t40_alc_left_get,
+		       t40_alc_left_put),
+	SOC_SINGLE("ALC Max Gain Volume", T40_CAFG_L, 3, 7, 0),
+	SOC_SINGLE("ALC Min Gain Volume", T40_CAFG_L, 0, 7, 0),
 };
 
 static int t40_dac_event(struct snd_soc_dapm_widget *w,
@@ -365,10 +474,11 @@ static int t40_adc_event(struct snd_soc_dapm_widget *w,
 
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
-		t40_run(t40, t40_adc_seq);
+		t40_run(t40, t40->left ? t40_adc_left_seq : t40_adc_seq);
 		break;
 	case SND_SOC_DAPM_POST_PMD:
-		t40_run(t40, t40_adc_off_seq);
+		t40_run(t40, t40->left ? t40_adc_left_off_seq :
+			t40_adc_off_seq);
 		break;
 	}
 
@@ -399,14 +509,25 @@ static int t40_power_up(struct t40_codec *t40)
 		t40_run(t40, t40_init_seq);
 		regmap_update_bits(t40->regmap, T40_HPGAIN, T40_HPGAIN_GAIN,
 				   T40_HP_GAIN_DEFAULT);
-		regmap_update_bits(t40->regmap, T40_CMICCR,
-				   T40_CMICCR_UNMUTE_R, T40_CMICCR_UNMUTE_R);
-		regmap_update_bits(t40->regmap, T40_CANACR2, T40_CANACR2_GAIN,
-				   T40_ALC_GAIN_DEFAULT);
-		regmap_update_bits(t40->regmap, T40_CMICGAINR,
-				   T40_CMICGAINR_BOOST_R,
-				   FIELD_PREP(T40_CMICGAINR_BOOST_R,
-					      T40_BOOST_DEFAULT));
+		if (t40->left) {
+			regmap_update_bits(t40->regmap, T40_CMICCR,
+					   T40_CMICCR_UNMUTE_L, T40_CMICCR_UNMUTE_L);
+			regmap_update_bits(t40->regmap, T40_CANACR,
+					   T40_CANACR2_GAIN, T40_ALC_GAIN_DEFAULT);
+			regmap_update_bits(t40->regmap, T40_CMICGAINR,
+					   T40_CMICGAINR_BOOST_L,
+					   FIELD_PREP(T40_CMICGAINR_BOOST_L,
+						      T40_BOOST_DEFAULT));
+		} else {
+			regmap_update_bits(t40->regmap, T40_CMICCR,
+					   T40_CMICCR_UNMUTE_R, T40_CMICCR_UNMUTE_R);
+			regmap_update_bits(t40->regmap, T40_CANACR2,
+					   T40_CANACR2_GAIN, T40_ALC_GAIN_DEFAULT);
+			regmap_update_bits(t40->regmap, T40_CMICGAINR,
+					   T40_CMICGAINR_BOOST_R,
+					   FIELD_PREP(T40_CMICGAINR_BOOST_R,
+						      T40_BOOST_DEFAULT));
+		}
 		t40->powered = true;
 	}
 	mutex_unlock(&t40->lock);
@@ -586,7 +707,20 @@ static void t40_component_remove(struct snd_soc_component *component)
 	gpiod_set_value_cansleep(t40->spk_en, 0);
 }
 
+static int t40_component_probe(struct snd_soc_component *component)
+{
+	struct t40_codec *t40 = snd_soc_component_get_drvdata(component);
+
+	if (t40->left)
+		return snd_soc_add_component_controls(component, t40_left_controls,
+						      ARRAY_SIZE(t40_left_controls));
+
+	return snd_soc_add_component_controls(component, t40_right_controls,
+					      ARRAY_SIZE(t40_right_controls));
+}
+
 static const struct snd_soc_component_driver t40_component = {
+	.probe			= t40_component_probe,
 	.remove			= t40_component_remove,
 	.suspend		= t40_suspend,
 	.resume			= t40_resume,
@@ -625,6 +759,8 @@ static int t40_probe(struct platform_device *pdev)
 	t40->regmap = devm_regmap_init_mmio(dev, regs, &t40_regmap_config);
 	if (IS_ERR(t40->regmap))
 		return PTR_ERR(t40->regmap);
+
+	t40->left = of_property_read_bool(dev->of_node, "ingenic,left-mic");
 
 	t40->spk_en = devm_gpiod_get_optional(dev, "spk", GPIOD_OUT_LOW);
 	if (IS_ERR(t40->spk_en))
