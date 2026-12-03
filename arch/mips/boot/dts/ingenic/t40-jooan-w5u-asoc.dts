@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include <dt-bindings/gpio/gpio.h>
+
+#include "thingino-t40.dts"
+#include "t40-asoc.dtsi"
+
+/ {
+	model = "Jooan W5U (T40NN), ALSA audio";
+};
+
+&codec {
+	spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+};
