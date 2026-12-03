@@ -373,16 +373,29 @@ dma_unmap:
 	return -ENOMEM;
 }
 
+/*
+ * Small transfers (SDIO register access) go by PIO: a DMA channel setup
+ * and its interrupt cost more than moving a few bytes through the FIFO.
+ */
+#define JZ_MMC_PIO_THRESHOLD	64
+
+static bool jz4740_mmc_data_dma(struct jz4740_mmc_host *host,
+				struct mmc_data *data)
+{
+	return host->use_dma &&
+	       data->blksz * data->blocks >= JZ_MMC_PIO_THRESHOLD;
+}
+
 static void jz4740_mmc_pre_request(struct mmc_host *mmc,
 				   struct mmc_request *mrq)
 {
 	struct jz4740_mmc_host *host = mmc_priv(mmc);
 	struct mmc_data *data = mrq->data;
 
-	if (!host->use_dma)
+	data->host_cookie = COOKIE_UNMAPPED;
+	if (!jz4740_mmc_data_dma(host, data))
 		return;
 
-	data->host_cookie = COOKIE_UNMAPPED;
 	if (jz4740_mmc_prepare_dma_data(host, data, COOKIE_PREMAPPED) < 0)
 		data->host_cookie = COOKIE_UNMAPPED;
 }
@@ -397,7 +410,7 @@ static void jz4740_mmc_post_request(struct mmc_host *mmc,
 	if (data && data->host_cookie != COOKIE_UNMAPPED)
 		jz4740_mmc_dma_unmap(host, data);
 
-	if (err && host->use_dma) {
+	if (err && data && jz4740_mmc_data_dma(host, data)) {
 		struct dma_chan *chan = jz4740_mmc_get_dma_chan(host, data);
 
 		dmaengine_terminate_all(chan);
@@ -711,7 +724,7 @@ static void jz4740_mmc_send_command(struct jz4740_mmc_host *host,
 		cmdat |= JZ_MMC_CMDAT_DATA_EN;
 		if (cmd->data->flags & MMC_DATA_WRITE)
 			cmdat |= JZ_MMC_CMDAT_WRITE;
-		if (host->use_dma) {
+		if (jz4740_mmc_data_dma(host, cmd->data)) {
 			/*
 			 * The JZ4780's MMC controller has integrated DMA ability
 			 * in addition to being able to use the external DMA
@@ -780,7 +793,7 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 		fallthrough;
 
 	case JZ4740_MMC_STATE_TRANSFER_DATA:
-		if (host->use_dma) {
+		if (jz4740_mmc_data_dma(host, data)) {
 			/* Use DMA if enabled.
 			 * Data transfer direction is defined later by
 			 * relying on data flags in
