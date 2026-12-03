@@ -13185,7 +13185,13 @@ F:	drivers/usb/musb/jz4740.c
 F:	drivers/watchdog/jz4740_wdt.c
 F:	include/dt-bindings/iio/adc/ingenic,adc.h
 F:	include/linux/mfd/ingenic-tcu.h
+F:	sound/soc/codecs/a1.c
 F:	sound/soc/codecs/jz47*
+F:	sound/soc/codecs/t20.c
+F:	sound/soc/codecs/t31.c
+F:	sound/soc/codecs/t32.c
+F:	sound/soc/codecs/t40.c
+F:	sound/soc/codecs/t41.c
 F:	sound/soc/jz4740/
 
 INJOINIC IP5xxx POWER BANK IC DRIVER
