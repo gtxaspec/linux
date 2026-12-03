@@ -576,6 +576,29 @@ static const struct i2s_soc_info t33_i2s_soc_info = {
 	.tx_maxburst		= 32,
 };
 
+/*
+ * Nothing selects the internal codec (no ICS) or enables the system clock
+ * (no ESCLK), the first slot is the right one, a mono capture is the left
+ * slot and the receive FIFO threshold is 8.
+ */
+static const struct i2s_soc_info t41_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t31_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t31_cpm_clk_names),
+	.num_cpm_dividers	= 2,
+	.channel_fields		= true,
+	.mono_capture_slot	= 2,
+	.fmt_extra		= JZ_AIC_I2S_FMT_RIGHT_FIRST,
+	.rx_fifo_thresh		= 8,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
 static const char * const t20_cpm_clk_names[] = {
 	"ce_i2s", "div_i2s",
 };
@@ -735,6 +758,7 @@ static const struct of_device_id jz4740_of_matches[] = {
 	{ .compatible = "ingenic,t32-i2s", .data = &t32_i2s_soc_info },
 	{ .compatible = "ingenic,t33-i2s", .data = &t33_i2s_soc_info },
 	{ .compatible = "ingenic,t40-i2s", .data = &t31_i2s_soc_info },
+	{ .compatible = "ingenic,t41-i2s", .data = &t41_i2s_soc_info },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, jz4740_of_matches);
