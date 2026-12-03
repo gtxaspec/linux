@@ -11,6 +11,45 @@ maintainers:
 
 allOf:
   - $ref: dai-common.yaml#
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: ingenic,t31-i2s
+    then:
+      properties:
+        clocks:
+          items:
+            - description: AIC gate clock
+            - description: Divider of the transmit I2S clock
+            - description: Divider of the receive I2S clock
+            - description: Enable of the transmit I2S clock
+            - description: Enable of the receive I2S clock
+        clock-names:
+          items:
+            - const: gate_aic
+            - const: div_i2st
+            - const: div_i2sr
+            - const: ce_i2st
+            - const: ce_i2sr
+        dmas:
+          minItems: 2
+        dma-names:
+          minItems: 2
+    else:
+      properties:
+        clocks:
+          items:
+            - description: AIC clock
+            - description: I2S clock
+        clock-names:
+          items:
+            - const: aic
+            - const: i2s
+        dmas:
+          maxItems: 2
+        dma-names:
+          maxItems: 2
 
 properties:
   $nodename:
@@ -23,6 +62,7 @@ properties:
           - ingenic,jz4760-i2s
           - ingenic,jz4770-i2s
           - ingenic,jz4780-i2s
+          - ingenic,t31-i2s
           - ingenic,x1000-i2s
       - items:
           - const: ingenic,jz4725b-i2s
@@ -38,24 +78,27 @@ properties:
     maxItems: 1
 
   clocks:
-    items:
-      - description: AIC clock
-      - description: I2S clock
+    minItems: 2
+    maxItems: 5
 
   clock-names:
-    items:
-      - const: aic
-      - const: i2s
+    minItems: 2
+    maxItems: 5
 
   dmas:
+    minItems: 2
     items:
       - description: DMA controller phandle and request line for I2S RX
       - description: DMA controller phandle and request line for I2S TX
+      - description: DMA controller phandle and request line for the
+          playback loop-back FIFO
 
   dma-names:
+    minItems: 2
     items:
       - const: rx
       - const: tx
+      - const: aec
 
 unevaluatedProperties: false
 
@@ -86,5 +129,27 @@ examples:
       clock-names = "aic", "i2s";
 
       dmas = <&dmac 25 0xffffffff>, <&dmac 24 0xffffffff>;
+      dma-names = "rx", "tx";
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+    audio-controller@10020000 {
+      compatible = "ingenic,t31-i2s";
+      reg = <0x10020000 0x40>;
+
+      #sound-dai-cells = <0>;
+
+      interrupt-parent = <&intc>;
+      interrupts = <1>;
+
+      clocks = <&cgu T31_CLK_AIC>,
+               <&cgu T31_CLK_DIV_I2ST>,
+               <&cgu T31_CLK_DIV_I2SR>,
+               <&cgu T31_CLK_CE_I2ST>,
+               <&cgu T31_CLK_CE_I2SR>;
+      clock-names = "gate_aic", "div_i2st", "div_i2sr",
+                    "ce_i2st", "ce_i2sr";
+
+      dmas = <&pdma 0x07 0xffffffff>, <&pdma 0x06 0xffffffff>;
       dma-names = "rx", "tx";
     };
