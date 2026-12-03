@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t40-wyze-cam3pro.dts"
+#include "t40-asoc.dtsi"
+
+/ {
+	model = "Wyze Cam v3 Pro (T40XP), ALSA audio";
+};
