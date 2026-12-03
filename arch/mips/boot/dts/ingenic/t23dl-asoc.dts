@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t23.dts"
+#include "t23-asoc.dtsi"
+
+/ {
+	model = "T23DL, ALSA audio";
+};
+
+/* 32 MiB as the T23DL ships; its profile has no amplifier enable line */
+&{/memory@0} {
+	reg = <0x0 0x2000000>;
+};
+
+&codec {
+	/delete-property/ spk-gpios;
+};

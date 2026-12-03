@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The T23 audio through the ALSA drivers (snd-soc-jz4740-i2s and
+ * snd-soc-t31) in place of the vendor audio module: include it from a board
+ * that has the AIC and the codec enabled.
+ */
+
+&aic {
+	compatible = "ingenic,t23-i2s";
+};
+
+&codec {
+	compatible = "ingenic,t23-acodec";
+};
+
+&sound {
+	status = "okay";
+};
