@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t31.dts"
+#include "t31-asoc.dtsi"
+
+/ {
+	model = "Vanhua Z55 (T31X), ALSA audio";
+};
