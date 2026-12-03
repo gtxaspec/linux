@@ -93,6 +93,7 @@ struct i2s_soc_info {
 	unsigned int mono_capture_slot;
 
 	unsigned int conf_extra;
+	unsigned int rx_fifo_thresh;
 	unsigned int fmt_extra;
 	unsigned int tx_fifo_thresh;
 	unsigned int tx_maxburst;
@@ -535,6 +536,46 @@ static const struct i2s_soc_info t23_i2s_soc_info = {
 	.tx_maxburst		= 32,
 };
 
+/*
+ * No ESCLK, the left channel first and the left slot for a mono capture.
+ * The T32 has no bit 7 in its configuration register, which the T33 has as
+ * the transmit side's internal codec select.
+ */
+static const struct i2s_soc_info t32_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t31_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t31_cpm_clk_names),
+	.num_cpm_dividers	= 2,
+	.channel_fields		= true,
+	.mono_capture_slot	= 2,
+	.rx_fifo_thresh		= 8,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
+static const struct i2s_soc_info t33_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t31_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t31_cpm_clk_names),
+	.num_cpm_dividers	= 2,
+	.channel_fields		= true,
+	.mono_capture_slot	= 2,
+	.conf_extra		= JZ_AIC_CONF_INTERNAL_CODEC_SEL,
+	.rx_fifo_thresh		= 8,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
 static const char * const t20_cpm_clk_names[] = {
 	"ce_i2s", "div_i2s",
 };
@@ -634,7 +675,8 @@ static int jz4740_i2s_probe(struct snd_soc_component *component)
 		     JZ_AIC_CONF_I2S | JZ_AIC_CONF_INTERNAL_CODEC |
 		     i2s->soc_info->conf_extra);
 
-	regmap_field_write(i2s->field_rx_fifo_thresh, 7);
+	regmap_field_write(i2s->field_rx_fifo_thresh,
+			   i2s->soc_info->rx_fifo_thresh ?: 7);
 	regmap_field_write(i2s->field_tx_fifo_thresh,
 			   i2s->soc_info->tx_fifo_thresh ?: 8);
 
@@ -669,6 +711,8 @@ static const struct of_device_id jz4740_of_matches[] = {
 	{ .compatible = "ingenic,t30-i2s", .data = &t21_i2s_soc_info },
 	{ .compatible = "ingenic,t23-i2s", .data = &t23_i2s_soc_info },
 	{ .compatible = "ingenic,t31-i2s", .data = &t31_i2s_soc_info },
+	{ .compatible = "ingenic,t32-i2s", .data = &t32_i2s_soc_info },
+	{ .compatible = "ingenic,t33-i2s", .data = &t33_i2s_soc_info },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, jz4740_of_matches);
