@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include <dt-bindings/gpio/gpio.h>
+
+#include "thingino-t21.dts"
+#include "t21-asoc.dtsi"
+
+/ {
+	model = "T21N with the amplifier enable on PB31 active high, ALSA audio";
+};
+
+&codec {
+	spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+};
