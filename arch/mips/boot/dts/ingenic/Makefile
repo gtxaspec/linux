@@ -35,3 +35,6 @@ dtb-$(CONFIG_MACH_T40)		+= t40-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= t40-wyze-cam3pro-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= t40-jooan-w5u-asoc.dtb
 dtb-$(CONFIG_MACH_T41)		+= thingino-t41.dtb
+dtb-$(CONFIG_MACH_T41)		+= t41-asoc.dtb
+dtb-$(CONFIG_MACH_T41)		+= t41nq-asoc.dtb
+dtb-$(CONFIG_MACH_T41)		+= t41lq-asoc.dtb
