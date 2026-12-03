@@ -274,6 +274,7 @@ config SND_SOC_ALL_CODECS
 	imply SND_SOC_T20_CODEC
 	imply SND_SOC_T31_CODEC
 	imply SND_SOC_T32_CODEC
+	imply SND_SOC_T40_CODEC
 	imply SND_SOC_TAC5XX2_SDW
 	imply SND_SOC_TAS2552
 	imply SND_SOC_TAS2562
@@ -2245,6 +2246,17 @@ config SND_SOC_T32_CODEC
 	  output and a mono ADC for the analog microphone. It needs the
 	  AIC driver, SND_JZ4740_SOC_I2S, and a simple-audio-card to join
 	  the two.
+
+config SND_SOC_T40_CODEC
+	tristate "Ingenic T40 internal CODEC"
+	depends on MACH_INGENIC || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	select REGMAP_MMIO
+	help
+	  Enable support for the internal CODEC found in the T40 SoC
+	  from Ingenic: a DAC for the speaker amplifier output and a
+	  stereo ADC for the analog microphones. It needs the AIC driver,
+	  SND_JZ4740_SOC_I2S, and a simple-audio-card to join the two.
 
 config SND_SOC_TAC5XX2_SDW
 	tristate "Texas Instruments TAC5XX2 SoundWire Smart Amplifier"
