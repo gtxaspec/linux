@@ -4,7 +4,7 @@
 $id: http://devicetree.org/schemas/sound/ingenic,codec.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Ingenic JZ47xx and T31 internal codec
+title: Ingenic JZ47xx and T-series internal codec
 
 maintainers:
   - Paul Cercueil <paul@crapouillou.net>
@@ -23,6 +23,10 @@ properties:
           - ingenic,jz4760-codec
           - ingenic,jz4725b-codec
           - ingenic,jz4740-codec
+          - ingenic,t10-acodec
+          - ingenic,t20-acodec
+          - ingenic,t21-acodec
+          - ingenic,t30-acodec
           - ingenic,t31-acodec
       - items:
           - const: ingenic,jz4760b-codec
@@ -73,6 +77,17 @@ examples:
       reg = <0x10021000 0x134>;
       #sound-dai-cells = <0>;
       clocks = <&cgu T31_CLK_AIC>;
+      clock-names = "aic";
+      spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t20-cgu.h>
+    #include <dt-bindings/gpio/gpio.h>
+    audio-codec@10021000 {
+      compatible = "ingenic,t20-acodec";
+      reg = <0x10021000 0x134>;
+      #sound-dai-cells = <0>;
+      clocks = <&cgu T20_CLK_AIC>;
       clock-names = "aic";
       spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
     };
