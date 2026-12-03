@@ -15,6 +15,7 @@ config SND_SOC_ALL_CODECS
 	tristate "Build all ASoC CODEC drivers"
 	depends on COMPILE_TEST
 	imply SND_SOC_88PM860X
+	imply SND_SOC_A1_CODEC
 	imply SND_SOC_AB8500_CODEC
 	imply SND_SOC_AC97_CODEC
 	imply SND_SOC_AD1836
@@ -425,6 +426,17 @@ config SND_SOC_WM_ADSP_TEST
 	  please refer to the KUnit documentation in
 	  Documentation/dev-tools/kunit/.
 	  If in doubt, say "N".
+
+config SND_SOC_A1_CODEC
+	tristate "Ingenic A1 internal CODEC"
+	depends on MACH_INGENIC || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	select REGMAP_MMIO
+	help
+	  Enable support for the internal CODEC found in the A1 SoC
+	  from Ingenic: a stereo DAC for the speaker amplifier outputs and
+	  a mono ADC for the analog microphone. It needs the AIC driver,
+	  SND_JZ4740_SOC_I2S, and a simple-audio-card to join the two.
 
 config SND_SOC_AB8500_CODEC
 	tristate
