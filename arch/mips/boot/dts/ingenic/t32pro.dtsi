@@ -392,6 +392,8 @@
 		       <&pdma 0x05 0xffffffff>;
 		dma-names = "rx", "tx", "aec";
 
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
 	};
 
@@ -399,7 +401,35 @@
 		compatible = "ingenic,t32pro-codec";
 		reg = <0x10021000 0x130>;
 
+		clocks = <&cgu T32_CLK_AIC>;
+		clock-names = "aic";
+
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
+	};
+
+	/*
+	 * The ALSA card. The two nodes above are driven by the vendor audio
+	 * module as they are; t32pro-asoc.dtsi retargets them to the ASoC drivers
+	 * and enables this card.
+	 */
+	sound: sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "t32pro-audio";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_codec>;
+		simple-audio-card,frame-master = <&sound_codec>;
+
+		status = "disabled";
+
+		simple-audio-card,cpu {
+			sound-dai = <&aic>;
+		};
+
+		sound_codec: simple-audio-card,codec {
+			sound-dai = <&codec>;
+		};
 	};
 
 	dmic: dmic@134d0000 {
