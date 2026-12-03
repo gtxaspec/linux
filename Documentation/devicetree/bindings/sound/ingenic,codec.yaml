@@ -26,6 +26,7 @@ properties:
           - ingenic,t10-acodec
           - ingenic,t20-acodec
           - ingenic,t21-acodec
+          - ingenic,t23-acodec
           - ingenic,t30-acodec
           - ingenic,t31-acodec
       - items:

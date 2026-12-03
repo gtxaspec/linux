@@ -15,7 +15,9 @@ allOf:
       properties:
         compatible:
           contains:
-            const: ingenic,t31-i2s
+            enum:
+              - ingenic,t23-i2s
+              - ingenic,t31-i2s
     then:
       properties:
         clocks:
@@ -100,6 +102,7 @@ properties:
           - ingenic,t10-i2s
           - ingenic,t20-i2s
           - ingenic,t21-i2s
+          - ingenic,t23-i2s
           - ingenic,t30-i2s
           - ingenic,t31-i2s
           - ingenic,x1000-i2s
