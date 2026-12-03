@@ -43,6 +43,7 @@
 #define T31_CANACR2	0x09c
 #define T31_CHR		0x0a0
 #define T31_CSRR	0x110
+#define T31_CAFG	0x124
 #define T31_CCAGVR	0x130
 
 #define T31_CACR_MONO		BIT(0)
@@ -52,11 +53,16 @@
 #define T31_CHR_UNMUTE		BIT(5)
 #define T31_CHR_GAIN		GENMASK(4, 0)
 #define T31_CALCGR_GAIN		GENMASK(4, 0)
+#define T31_CGAINLR_ALC		BIT(5)
+#define T31_CMICGAINR_BOOST	GENMASK(7, 6)
+#define T31_CAFG_ALC		BIT(6)
+#define T31_CAFG_MAX_GAIN	GENMASK(5, 3)
 #define T31_CSRR_RATE		GENMASK(2, 0)
 
 /* The levels the codec has been run at so far: -3 dB out, +19.5 dB in */
 #define T31_HP_GAIN_DEFAULT	0x18
 #define T31_ALC_GAIN_DEFAULT	0x19
+#define T31_BOOST_DEFAULT	2
 
 struct t31_step {
 	u16 reg;
@@ -114,7 +120,6 @@ static const struct t31_step t31_adc_seq[] = {
 	STEP(T31_CANACR, BIT(4), BIT(4), 10),
 	STEP(T31_CANACR, BIT(7), BIT(7), 10),
 	STEP(T31_CMICCR, BIT(6), BIT(6), 10),
-	STEP(T31_CMICGAINR, GENMASK(7, 6), 0x02 << 6, 10),
 	STEP(T31_CCR, 0x7f, 0x01, 11),
 };
 
@@ -156,12 +161,27 @@ static const struct t31_step t31_dac_off_seq[] = {
 	STEP(T31_CANACR2, BIT(4), 0, 10),
 };
 
+/* The fields of the registers a user can set, kept across a suspend */
+static const struct {
+	u16 reg;
+	u8 mask;
+} t31_saved_fields[] = {
+	{ T31_CHR, T31_CHR_UNMUTE | T31_CHR_GAIN },
+	{ T31_CALCGR, T31_CALCGR_GAIN },
+	{ T31_CMICCR, T31_CMICCR_ALC_UNMUTE },
+	{ T31_CMICGAINR, T31_CMICGAINR_BOOST },
+	{ T31_CGAINLR, T31_CGAINLR_ALC },
+	{ T31_CAFG, T31_CAFG_ALC | T31_CAFG_MAX_GAIN | GENMASK(2, 0) },
+};
+
 struct t31_codec {
 	struct regmap *regmap;
 	struct clk *clk;
 	struct gpio_desc *spk_en;
 	struct mutex lock;	/* the one-time power-up */
 	bool powered;
+	bool restore;
+	u8 saved[ARRAY_SIZE(t31_saved_fields)];
 };
 
 static void t31_run(struct t31_codec *t31, const struct t31_step *seq,
@@ -181,12 +201,67 @@ static void t31_run(struct t31_codec *t31, const struct t31_step *seq,
 
 static DECLARE_TLV_DB_SCALE(t31_hp_tlv, -3900, 150, 0);
 static DECLARE_TLV_DB_SCALE(t31_alc_tlv, -1800, 150, 0);
+static DECLARE_TLV_DB_SCALE(t31_alc_max_tlv, -1350, 600, 0);
+static DECLARE_TLV_DB_SCALE(t31_alc_min_tlv, -1800, 600, 0);
+
+/*
+ * The ALC is on when the AGC function is selected and the PGA gain follows
+ * it: two registers, one switch.
+ */
+static int t31_alc_get(struct snd_kcontrol *kcontrol,
+		       struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+	struct t31_codec *t31 = snd_soc_component_get_drvdata(component);
+	unsigned int val;
+
+	regmap_read(t31->regmap, T31_CAFG, &val);
+	ucontrol->value.integer.value[0] = !!(val & T31_CAFG_ALC);
+
+	return 0;
+}
+
+static int t31_alc_put(struct snd_kcontrol *kcontrol,
+		       struct snd_ctl_elem_value *ucontrol)
+{
+	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
+	struct t31_codec *t31 = snd_soc_component_get_drvdata(component);
+	unsigned int on = !!ucontrol->value.integer.value[0];
+	bool changed = false;
+	int ret;
+
+	ret = regmap_update_bits_check(t31->regmap, T31_CAFG, T31_CAFG_ALC,
+				       on ? T31_CAFG_ALC : 0, &changed);
+	if (ret)
+		return ret;
+
+	regmap_update_bits(t31->regmap, T31_CGAINLR, T31_CGAINLR_ALC,
+			   on ? T31_CGAINLR_ALC : 0);
+
+	return changed;
+}
 
 static const struct snd_kcontrol_new t31_controls[] = {
 	SOC_SINGLE_TLV("Playback Volume", T31_CHR, 0, 0x1f, 0, t31_hp_tlv),
 	SOC_SINGLE("Playback Switch", T31_CHR, 5, 1, 0),
 	SOC_SINGLE_TLV("Capture Volume", T31_CALCGR, 0, 0x1f, 0, t31_alc_tlv),
 	SOC_SINGLE("Capture Switch", T31_CMICCR, 4, 1, 0),
+	SOC_SINGLE("Mic Boost Volume", T31_CMICGAINR, 6, 3, 0),
+	SOC_SINGLE_EXT("ALC Switch", SND_SOC_NOPM, 0, 1, 0, t31_alc_get,
+		       t31_alc_put),
+	SOC_SINGLE_TLV("ALC Max Gain Volume", T31_CAFG, 3, 7, 0,
+		       t31_alc_max_tlv),
+	SOC_SINGLE_TLV("ALC Min Gain Volume", T31_CAFG, 0, 7, 0,
+		       t31_alc_min_tlv),
+	{
+		.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
+		.name = "ALC Gain",
+		.access = SNDRV_CTL_ELEM_ACCESS_READ |
+			  SNDRV_CTL_ELEM_ACCESS_VOLATILE,
+		.info = snd_soc_info_volsw,
+		.get = snd_soc_get_volsw,
+		.private_value = SOC_SINGLE_VALUE(T31_CCAGVR, 0, 0, 0x1f, 0, 0),
+	},
 };
 
 static int t31_dac_event(struct snd_soc_dapm_widget *w,
@@ -259,6 +334,10 @@ static int t31_power_up(struct t31_codec *t31)
 				   T31_CMICCR_ALC_UNMUTE, T31_CMICCR_ALC_UNMUTE);
 		regmap_update_bits(t31->regmap, T31_CALCGR, T31_CALCGR_GAIN,
 				   T31_ALC_GAIN_DEFAULT);
+		regmap_update_bits(t31->regmap, T31_CMICGAINR,
+				   T31_CMICGAINR_BOOST,
+				   FIELD_PREP(T31_CMICGAINR_BOOST,
+					      T31_BOOST_DEFAULT));
 		t31->powered = true;
 	}
 	mutex_unlock(&t31->lock);
@@ -381,6 +460,55 @@ static struct snd_soc_dai_driver t31_dai = {
 	.symmetric_rate = 1,
 };
 
+/*
+ * The amplifier goes off and the controls' fields are kept. The analog part
+ * is brought up again, with its delays, when the system resumes.
+ */
+static int t31_suspend(struct snd_soc_component *component)
+{
+	struct t31_codec *t31 = snd_soc_component_get_drvdata(component);
+	unsigned int i, val;
+
+	gpiod_set_value_cansleep(t31->spk_en, 0);
+
+	mutex_lock(&t31->lock);
+	if (t31->powered) {
+		for (i = 0; i < ARRAY_SIZE(t31_saved_fields); i++) {
+			regmap_read(t31->regmap, t31_saved_fields[i].reg, &val);
+			t31->saved[i] = val & t31_saved_fields[i].mask;
+		}
+		t31->powered = false;
+		t31->restore = true;
+	}
+	mutex_unlock(&t31->lock);
+
+	clk_disable_unprepare(t31->clk);
+
+	return 0;
+}
+
+static int t31_resume(struct snd_soc_component *component)
+{
+	struct t31_codec *t31 = snd_soc_component_get_drvdata(component);
+	unsigned int i;
+	int ret;
+
+	ret = clk_prepare_enable(t31->clk);
+	if (ret)
+		return ret;
+
+	if (t31->restore) {
+		t31_power_up(t31);
+		for (i = 0; i < ARRAY_SIZE(t31_saved_fields); i++)
+			regmap_update_bits(t31->regmap, t31_saved_fields[i].reg,
+					   t31_saved_fields[i].mask,
+					   t31->saved[i]);
+		t31->restore = false;
+	}
+
+	return 0;
+}
+
 static void t31_component_remove(struct snd_soc_component *component)
 {
 	struct t31_codec *t31 = snd_soc_component_get_drvdata(component);
@@ -390,6 +518,8 @@ static void t31_component_remove(struct snd_soc_component *component)
 
 static const struct snd_soc_component_driver t31_component = {
 	.remove			= t31_component_remove,
+	.suspend		= t31_suspend,
+	.resume			= t31_resume,
 	.controls		= t31_controls,
 	.num_controls		= ARRAY_SIZE(t31_controls),
 	.dapm_widgets		= t31_widgets,
