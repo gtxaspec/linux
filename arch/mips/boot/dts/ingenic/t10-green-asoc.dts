@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t10.dts"
+#include "t10-asoc.dtsi"
+
+/ {
+	model = "T10L (green board, no audio PCB), ALSA audio";
+};

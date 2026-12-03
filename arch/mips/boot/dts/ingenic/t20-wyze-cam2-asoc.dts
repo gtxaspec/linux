@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t20.dts"
+#include "t20-asoc.dtsi"
+
+/ {
+	model = "Wyze Cam v2 (T20X), ALSA audio";
+};
