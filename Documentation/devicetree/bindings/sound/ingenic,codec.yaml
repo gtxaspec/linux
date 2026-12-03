@@ -11,6 +11,15 @@ maintainers:
 
 allOf:
   - $ref: dai-common.yaml#
+  - if:
+      not:
+        properties:
+          compatible:
+            contains:
+              const: ingenic,a1-acodec
+    then:
+      properties:
+        spk-right-gpios: false
 
 properties:
   $nodename:
@@ -19,6 +28,7 @@ properties:
   compatible:
     oneOf:
       - enum:
+          - ingenic,a1-acodec
           - ingenic,jz4770-codec
           - ingenic,jz4760-codec
           - ingenic,jz4725b-codec
@@ -49,6 +59,12 @@ properties:
     maxItems: 1
     description: GPIO that enables the speaker amplifier while a playback
       stream runs.
+
+  spk-right-gpios:
+    maxItems: 1
+    description: GPIO that enables the amplifier of the right channel while
+      a playback stream runs, when the board has one amplifier per channel.
+      Then spk-gpios is the one of the left channel.
 
   '#sound-dai-cells':
     const: 0
@@ -104,6 +120,15 @@ examples:
       clocks = <&cgu T20_CLK_AIC>;
       clock-names = "aic";
       spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+    audio-codec@10022000 {
+      compatible = "ingenic,a1-acodec";
+      reg = <0x10022000 0x170>;
+      #sound-dai-cells = <0>;
+      clocks = <&cgu A1_CLK_AIC0>;
+      clock-names = "aic";
     };
 
 ...
