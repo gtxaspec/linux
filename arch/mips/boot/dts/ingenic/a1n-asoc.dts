@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-a1.dts"
+#include "a1-asoc.dtsi"
+
+/ {
+	model = "Thingino A1N, ALSA audio";
+};
