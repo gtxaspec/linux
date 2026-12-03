@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t21.dts"
+#include "t21-asoc.dtsi"
+
+/ {
+	model = "T21N without an amplifier enable line, ALSA audio";
+};
+
+&codec {
+	/delete-property/ spk-gpios;
+};
