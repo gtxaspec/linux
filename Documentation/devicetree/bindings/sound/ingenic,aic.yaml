@@ -36,7 +36,42 @@ allOf:
           minItems: 2
         dma-names:
           minItems: 2
-    else:
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - ingenic,t10-i2s
+              - ingenic,t20-i2s
+              - ingenic,t21-i2s
+              - ingenic,t30-i2s
+    then:
+      properties:
+        clocks:
+          items:
+            - description: AIC gate clock
+            - description: Divider of the I2S clock
+            - description: Enable of the I2S clock
+        clock-names:
+          items:
+            - const: gate_aic
+            - const: div_i2s
+            - const: ce_i2s
+        dmas:
+          minItems: 2
+        dma-names:
+          minItems: 2
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - ingenic,jz4740-i2s
+              - ingenic,jz4760-i2s
+              - ingenic,jz4770-i2s
+              - ingenic,jz4780-i2s
+              - ingenic,x1000-i2s
+    then:
       properties:
         clocks:
           items:
@@ -62,6 +97,10 @@ properties:
           - ingenic,jz4760-i2s
           - ingenic,jz4770-i2s
           - ingenic,jz4780-i2s
+          - ingenic,t10-i2s
+          - ingenic,t20-i2s
+          - ingenic,t21-i2s
+          - ingenic,t30-i2s
           - ingenic,t31-i2s
           - ingenic,x1000-i2s
       - items:
@@ -149,6 +188,25 @@ examples:
                <&cgu T31_CLK_CE_I2SR>;
       clock-names = "gate_aic", "div_i2st", "div_i2sr",
                     "ce_i2st", "ce_i2sr";
+
+      dmas = <&pdma 0x07 0xffffffff>, <&pdma 0x06 0xffffffff>;
+      dma-names = "rx", "tx";
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t20-cgu.h>
+    audio-controller@10020000 {
+      compatible = "ingenic,t20-i2s";
+      reg = <0x10020000 0x40>;
+
+      #sound-dai-cells = <0>;
+
+      interrupt-parent = <&intc>;
+      interrupts = <1>;
+
+      clocks = <&cgu T20_CLK_AIC>,
+               <&cgu T20_CLK_DIV_I2S>,
+               <&cgu T20_CLK_CE_I2S>;
+      clock-names = "gate_aic", "div_i2s", "ce_i2s";
 
       dmas = <&pdma 0x07 0xffffffff>, <&pdma 0x06 0xffffffff>;
       dma-names = "rx", "tx";
