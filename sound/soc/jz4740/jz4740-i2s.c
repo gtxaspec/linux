@@ -83,8 +83,14 @@ struct i2s_soc_info {
 	 */
 	bool cpm_i2s_clocks;
 
+	const char * const *cpm_clk_names;
+	unsigned int num_cpm_clks;
+	/* The rate is set on the dividers, which are the last of the clocks */
+	unsigned int num_cpm_dividers;
+
 	/* The channel count is an AICCR field and mono capture picks a slot */
 	bool channel_fields;
+	unsigned int mono_capture_slot;
 
 	unsigned int conf_extra;
 	unsigned int fmt_extra;
@@ -323,9 +329,10 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 
 		if (i2s->soc_info->channel_fields) {
 			ctrl &= ~JZ_AIC_CTRL_MONO_CAPTURE_SLOT;
-			/* The codec's ADC is the right slot */
+			/* The slot the codec's ADC sends its channel in */
 			if (params_channels(params) == 1)
-				ctrl |= FIELD_PREP(JZ_AIC_CTRL_MONO_CAPTURE_SLOT, 1);
+				ctrl |= FIELD_PREP(JZ_AIC_CTRL_MONO_CAPTURE_SLOT,
+						   i2s->soc_info->mono_capture_slot);
 		}
 
 		div_field = i2s->field_i2sdiv_capture;
@@ -339,11 +346,12 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 	 * unused, and we don't want it to limit the allowed sample rates.
 	 */
 	if (i2s->soc_info->cpm_i2s_clocks) {
-		int i, ret;
+		unsigned int i;
+		int ret;
 
-		/* Both dividers, so the codec has one MCLK for either stream */
-		for (i = 0; i < 2; i++) {
-			ret = clk_set_rate(i2s->i2s_clks[2 + i].clk,
+		/* All dividers, so the codec has one MCLK for either stream */
+		for (i = 0; i < i2s->soc_info->num_cpm_dividers; i++) {
+			ret = clk_set_rate(i2s->i2s_clks[i2s->num_i2s_clks - 1 - i].clk,
 					   params_rate(params) * 256);
 			if (ret)
 				return ret;
@@ -466,7 +474,7 @@ static const struct i2s_soc_info jz4780_i2s_soc_info = {
 	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
 };
 
-static struct snd_soc_dai_driver t31_i2s_dai = {
+static struct snd_soc_dai_driver cpm_i2s_dai = {
 	.playback = {
 		.channels_min = 1,
 		.channels_max = 2,
@@ -483,14 +491,69 @@ static struct snd_soc_dai_driver t31_i2s_dai = {
 	.ops = &jz4740_i2s_dai_ops,
 };
 
+static const char * const t31_cpm_clk_names[] = {
+	"ce_i2st", "ce_i2sr", "div_i2st", "div_i2sr",
+};
+
 static const struct i2s_soc_info t31_i2s_soc_info = {
-	.dai			= &t31_i2s_dai,
+	.dai			= &cpm_i2s_dai,
 	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
 	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
 	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
 	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
 	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t31_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t31_cpm_clk_names),
+	.num_cpm_dividers	= 2,
 	.channel_fields		= true,
+	.mono_capture_slot	= 1,
+	.conf_extra		= JZ_AIC_CONF_INTERNAL_CODEC_SEL,
+	.fmt_extra		= JZ_AIC_I2S_FMT_ENABLE_SYS_CLK |
+				  JZ_AIC_I2S_FMT_RIGHT_FIRST,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
+static const char * const t20_cpm_clk_names[] = {
+	"ce_i2s", "div_i2s",
+};
+
+/*
+ * The T10, T20, T21 and T30: one CPM divider feeds both directions, the rest
+ * is the T31. The mono microphone is in the left slot on the first two and
+ * in the right one on the others.
+ */
+static const struct i2s_soc_info t20_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t20_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t20_cpm_clk_names),
+	.num_cpm_dividers	= 1,
+	.channel_fields		= true,
+	.mono_capture_slot	= 2,
+	.conf_extra		= JZ_AIC_CONF_INTERNAL_CODEC_SEL,
+	.fmt_extra		= JZ_AIC_I2S_FMT_ENABLE_SYS_CLK |
+				  JZ_AIC_I2S_FMT_RIGHT_FIRST,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
+static const struct i2s_soc_info t21_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t20_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t20_cpm_clk_names),
+	.num_cpm_dividers	= 1,
+	.channel_fields		= true,
+	.mono_capture_slot	= 1,
 	.conf_extra		= JZ_AIC_CONF_INTERNAL_CODEC_SEL,
 	.fmt_extra		= JZ_AIC_I2S_FMT_ENABLE_SYS_CLK |
 				  JZ_AIC_I2S_FMT_RIGHT_FIRST,
@@ -579,6 +642,10 @@ static const struct of_device_id jz4740_of_matches[] = {
 	{ .compatible = "ingenic,jz4770-i2s", .data = &jz4770_i2s_soc_info },
 	{ .compatible = "ingenic,jz4780-i2s", .data = &jz4780_i2s_soc_info },
 	{ .compatible = "ingenic,x1000-i2s", .data = &x1000_i2s_soc_info },
+	{ .compatible = "ingenic,t10-i2s", .data = &t20_i2s_soc_info },
+	{ .compatible = "ingenic,t20-i2s", .data = &t20_i2s_soc_info },
+	{ .compatible = "ingenic,t21-i2s", .data = &t21_i2s_soc_info },
+	{ .compatible = "ingenic,t30-i2s", .data = &t21_i2s_soc_info },
 	{ .compatible = "ingenic,t31-i2s", .data = &t31_i2s_soc_info },
 	{ /* sentinel */ }
 };
@@ -674,13 +741,9 @@ static int jz4740_i2s_dev_probe(struct platform_device *pdev)
 		return PTR_ERR(i2s->clk_aic);
 
 	if (i2s->soc_info->cpm_i2s_clocks) {
-		static const char * const names[] = {
-			"ce_i2st", "ce_i2sr", "div_i2st", "div_i2sr",
-		};
-
-		for (i = 0; i < ARRAY_SIZE(names); i++)
-			i2s->i2s_clks[i].id = names[i];
-		i2s->num_i2s_clks = ARRAY_SIZE(names);
+		for (i = 0; i < i2s->soc_info->num_cpm_clks; i++)
+			i2s->i2s_clks[i].id = i2s->soc_info->cpm_clk_names[i];
+		i2s->num_i2s_clks = i2s->soc_info->num_cpm_clks;
 	} else {
 		i2s->i2s_clks[0].id = "i2s";
 		i2s->num_i2s_clks = 1;
