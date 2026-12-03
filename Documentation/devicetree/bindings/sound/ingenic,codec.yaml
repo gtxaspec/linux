@@ -29,6 +29,8 @@ properties:
           - ingenic,t23-acodec
           - ingenic,t30-acodec
           - ingenic,t31-acodec
+          - ingenic,t32-acodec
+          - ingenic,t33-acodec
       - items:
           - const: ingenic,jz4760b-codec
           - const: ingenic,jz4760-codec
@@ -80,6 +82,17 @@ examples:
       clocks = <&cgu T31_CLK_AIC>;
       clock-names = "aic";
       spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t32-cgu.h>
+    #include <dt-bindings/gpio/gpio.h>
+    audio-codec@10021000 {
+      compatible = "ingenic,t32-acodec";
+      reg = <0x10021000 0x130>;
+      #sound-dai-cells = <0>;
+      clocks = <&cgu T32_CLK_AIC>;
+      clock-names = "aic";
+      spk-gpios = <&gpb 31 GPIO_ACTIVE_LOW>;
     };
   - |
     #include <dt-bindings/clock/ingenic,t20-cgu.h>
