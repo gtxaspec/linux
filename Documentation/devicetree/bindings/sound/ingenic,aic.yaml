@@ -21,6 +21,7 @@ allOf:
               - ingenic,t31-i2s
               - ingenic,t32-i2s
               - ingenic,t33-i2s
+              - ingenic,t40-i2s
     then:
       properties:
         clocks:
@@ -111,6 +112,7 @@ properties:
           - ingenic,t31-i2s
           - ingenic,t32-i2s
           - ingenic,t33-i2s
+          - ingenic,t40-i2s
           - ingenic,x1000-i2s
       - items:
           - const: ingenic,jz4725b-i2s
@@ -258,6 +260,28 @@ examples:
                <&cgu A1_CLK_DIV_I2S0R>,
                <&cgu A1_CLK_CE_I2S0T>,
                <&cgu A1_CLK_CE_I2S0R>;
+      clock-names = "gate_aic", "div_i2st", "div_i2sr",
+                    "ce_i2st", "ce_i2sr";
+
+      dmas = <&pdma 0x07 0xffffffff>, <&pdma 0x06 0xffffffff>;
+      dma-names = "rx", "tx";
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t40-cgu.h>
+    audio-controller@10020000 {
+      compatible = "ingenic,t40-i2s";
+      reg = <0x10020000 0x70>;
+
+      #sound-dai-cells = <0>;
+
+      interrupt-parent = <&intc>;
+      interrupts = <1>;
+
+      clocks = <&cgu T40_CLK_AIC>,
+               <&cgu T40_CLK_DIV_I2ST>,
+               <&cgu T40_CLK_DIV_I2SR>,
+               <&cgu T40_CLK_CE_I2ST>,
+               <&cgu T40_CLK_CE_I2SR>;
       clock-names = "gate_aic", "div_i2st", "div_i2sr",
                     "ce_i2st", "ce_i2sr";
 
