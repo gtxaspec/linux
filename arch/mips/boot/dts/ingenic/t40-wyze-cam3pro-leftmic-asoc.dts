@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t40-wyze-cam3pro.dts"
+#include "t40-asoc.dtsi"
+
+/ {
+	model = "Wyze Cam v3 Pro (T40XP) with the microphone on the left channel, ALSA audio";
+};
+
+&aic {
+	ingenic,mono-capture-slot = <2>;
+};
+
+&codec {
+	ingenic,left-mic;
+};
