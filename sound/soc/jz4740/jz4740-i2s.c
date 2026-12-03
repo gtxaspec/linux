@@ -623,6 +623,26 @@ static const struct i2s_soc_info t21_i2s_soc_info = {
 	.tx_maxburst		= 32,
 };
 
+/*
+ * The A1: the T31 clocks, but no ICS and ESCLK bits, the left slot first
+ * and the mono microphone in the left slot.
+ */
+static const struct i2s_soc_info a1_i2s_soc_info = {
+	.dai			= &cpm_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= t31_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(t31_cpm_clk_names),
+	.num_cpm_dividers	= 2,
+	.channel_fields		= true,
+	.mono_capture_slot	= 2,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
 static int jz4740_i2s_suspend(struct snd_soc_component *component)
 {
 	struct jz4740_i2s *i2s = snd_soc_component_get_drvdata(component);
@@ -700,6 +720,7 @@ static const struct snd_soc_component_driver jz4740_i2s_component = {
 };
 
 static const struct of_device_id jz4740_of_matches[] = {
+	{ .compatible = "ingenic,a1-i2s", .data = &a1_i2s_soc_info },
 	{ .compatible = "ingenic,jz4740-i2s", .data = &jz4740_i2s_soc_info },
 	{ .compatible = "ingenic,jz4760-i2s", .data = &jz4760_i2s_soc_info },
 	{ .compatible = "ingenic,jz4770-i2s", .data = &jz4770_i2s_soc_info },
