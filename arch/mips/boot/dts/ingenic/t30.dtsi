@@ -447,14 +447,44 @@
 		       <&pdma 0x06 0xffffffff>;
 		dma-names = "rx", "tx";
 
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
 	};
 
 	codec: audio-codec@10021000 {
 		compatible = "ingenic,t30-codec";
-		reg = <0x10021000 0x100>;
+		reg = <0x10021000 0x134>;
+
+		clocks = <&cgu T30_CLK_AIC>;
+		clock-names = "aic";
+
+		#sound-dai-cells = <0>;
 
 		status = "disabled";
+	};
+
+	/*
+	 * The ALSA card. The two nodes above are driven by the vendor audio
+	 * module as they are; t30-asoc.dtsi retargets them to the ASoC
+	 * drivers and enables this card.
+	 */
+	sound: sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "t30-audio";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_codec>;
+		simple-audio-card,frame-master = <&sound_codec>;
+
+		status = "disabled";
+
+		simple-audio-card,cpu {
+			sound-dai = <&aic>;
+		};
+
+		sound_codec: simple-audio-card,codec {
+			sound-dai = <&codec>;
+		};
 	};
 
 	msc0: mmc@13450000 {
