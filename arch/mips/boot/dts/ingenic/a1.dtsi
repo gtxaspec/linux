@@ -604,6 +604,8 @@
 		       <&pdma 0x05 0xffffffff>;
 		dma-names = "rx", "tx", "aec";
 
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
 	};
 
@@ -611,7 +613,35 @@
 		compatible = "ingenic,a1-codec";
 		reg = <0x10022000 0x170>;
 
+		clocks = <&cgu A1_CLK_AIC0>;
+		clock-names = "aic";
+
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
+	};
+
+	/*
+	 * The ALSA card. The two nodes above keep the compatibles the vendor
+	 * audio module binds; a1-asoc.dtsi retargets them to the ASoC drivers
+	 * and enables this card.
+	 */
+	sound: sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "a1-audio";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_codec>;
+		simple-audio-card,frame-master = <&sound_codec>;
+
+		status = "disabled";
+
+		simple-audio-card,cpu {
+			sound-dai = <&aic>;
+		};
+
+		sound_codec: simple-audio-card,codec {
+			sound-dai = <&codec>;
+		};
 	};
 
 	aic1: audio-controller@10021000 {
