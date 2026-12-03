@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-2.0
+
+#include "thingino-t23.dts"
+#include "t23-asoc.dtsi"
+
+/ {
+	model = "T23N with the amplifier on PB31, active low, ALSA audio";
+};
+
+&codec {
+	spk-gpios = <&gpb 31 GPIO_ACTIVE_LOW>;
+};
