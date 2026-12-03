@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The T32 Pro audio through the ALSA drivers (snd-soc-jz4740-i2s and
+ * snd-soc-t32) in place of the vendor audio module: include it from a board
+ * that has the AIC and the codec enabled. The T32 Pro has the T33's AIC and
+ * codec.
+ */
+
+&aic {
+	compatible = "ingenic,t33-i2s";
+};
+
+&codec {
+	compatible = "ingenic,t33-acodec";
+};
+
+&sound {
+	status = "okay";
+};

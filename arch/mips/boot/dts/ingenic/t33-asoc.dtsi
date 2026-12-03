@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The T33 audio through the ALSA drivers (snd-soc-jz4740-i2s and
+ * snd-soc-t32) in place of the vendor audio module: include it from a board
+ * that has the AIC and the codec enabled.
+ */
+
+&aic {
+	compatible = "ingenic,t33-i2s";
+};
+
+&codec {
+	compatible = "ingenic,t33-acodec";
+};
+
+&sound {
+	status = "okay";
+};
