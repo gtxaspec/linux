@@ -42,6 +42,7 @@ properties:
           - ingenic,t32-acodec
           - ingenic,t33-acodec
           - ingenic,t40-acodec
+          - ingenic,t41-acodec
       - items:
           - const: ingenic,jz4760b-codec
           - const: ingenic,jz4760-codec
@@ -139,6 +140,17 @@ examples:
       reg = <0x10021000 0x174>;
       #sound-dai-cells = <0>;
       clocks = <&cgu T40_CLK_AIC>;
+      clock-names = "aic";
+      spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,t41-cgu.h>
+    #include <dt-bindings/gpio/gpio.h>
+    audio-codec@10021000 {
+      compatible = "ingenic,t41-acodec";
+      reg = <0x10021000 0x138>;
+      #sound-dai-cells = <0>;
+      clocks = <&cgu T41_CLK_AIC>;
       clock-names = "aic";
       spk-gpios = <&gpb 31 GPIO_ACTIVE_HIGH>;
     };
