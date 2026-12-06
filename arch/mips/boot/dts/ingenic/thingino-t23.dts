@@ -35,6 +35,20 @@
 		#size-cells = <1>;
 		ranges;
 
+		/*
+		 * Kept across a warm reset to read back a panic. Below the end of
+		 * the T23DL's 22 MiB, the least Linux gets on any T23
+		 */
+		ramoops@15e0000 {
+			compatible = "ramoops";
+			reg = <0x15e0000 0x20000>;
+			no-map;
+			record-size = <0x4000>;
+			console-size = <0x10000>;
+			pmsg-size = <0x4000>;
+			mem-type = <1>;
+		};
+
 		rmem: rmem@2900000 {
 			reg = <0x2900000 0x1700000>;
 			no-map;
