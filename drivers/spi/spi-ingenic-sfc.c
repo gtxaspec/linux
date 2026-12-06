@@ -150,6 +150,9 @@ struct ingenic_sfc {
 	struct clk *clk;
 	int irq;
 
+	unsigned long max_rate;	/* input clock found at probe, never exceeded */
+	unsigned long hz;	/* last rate asked for */
+
 	struct completion completion;
 };
 
@@ -459,10 +462,52 @@ static int ingenic_sfc_exec_op_pio(struct ingenic_sfc *sfc, const struct spi_mem
 	return 0;
 }
 
+/*
+ * The controller puts half of its input clock on the flash clock line, so
+ * the input must run at twice the wire speed spi-max-frequency describes
+ * (measured on T20, T21, T23, T30, T31, T32 and T41: 50 MHz in, 25 MHz out).
+ */
+#define INGENIC_SFC_CLK_DIV	2
+
+/*
+ * The bootloader leaves the input clock at the rate it reads the flash with.
+ * Program it for the requested wire speed, never above that rate, and
+ * recompute the sample delay from the input clock the controller ends up with.
+ */
+static void ingenic_sfc_set_clock(struct ingenic_sfc *sfc, unsigned long hz)
+{
+	unsigned long rate;
+	u32 val, delay = 0;
+	int ret;
+
+	sfc->hz = hz;
+	hz = min(hz * INGENIC_SFC_CLK_DIV, sfc->max_rate);
+
+	ret = clk_set_rate(sfc->clk, hz);
+	if (ret)
+		dev_warn(sfc->dev, "cannot set the input clock to %lu Hz: %d\n", hz, ret);
+
+	rate = clk_get_rate(sfc->clk);
+	if (sfc->soc_info->version >= ID_X1600 && rate >= 200000000)
+		delay = DEV_CONF_SMP_DELAY_180DEG;
+	else if (sfc->soc_info->version == ID_X1000 && rate >= 100000000)
+		delay = DEV_CONF_SMP_DELAY_HALF_CYCLE;
+
+	val = readl(sfc->base + SFC_REG_DEV_CONF);
+	u32p_replace_bits(&val, delay, DEV_CONF_SMP_DELAY_MASK);
+	writel(val, sfc->base + SFC_REG_DEV_CONF);
+}
+
 static int ingenic_sfc_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
 {
 	struct spi_device *spi = mem->spi;
 	struct ingenic_sfc *sfc = spi_controller_get_devdata(spi->controller);
+	unsigned long hz = spi->max_speed_hz;
+
+	if (op->max_freq && op->max_freq < hz)
+		hz = op->max_freq;
+	if (hz != sfc->hz)
+		ingenic_sfc_set_clock(sfc, hz);
 
 	reinit_completion(&sfc->completion);
 
@@ -537,16 +582,10 @@ static const struct spi_controller_mem_ops ingenic_sfc_mem_ops = {
 static int ingenic_sfc_setup(struct spi_device *spi)
 {
 	struct ingenic_sfc *sfc = spi_controller_get_devdata(spi->controller);
-	unsigned long rate;
 	int val;
 
 	if (!spi->max_speed_hz)
 		return -EINVAL;
-
-	/* Skip clk_set_rate — use U-Boot's SFC clock config.
-	 * The Ingenic CGU SSICDR CE/BUSY bit handling can break
-	 * the working clock configuration set by the bootloader.
-	 */
 
 	writel(TRIG_STOP, sfc->base + SFC_REG_TRIG);
 
@@ -574,13 +613,11 @@ static int ingenic_sfc_setup(struct spi_device *spi)
 	u32p_replace_bits(&val, GLB_OP_MODE_SLAVE, GLB_OP_MODE_MASK);
 	writel(val, sfc->base + SFC_REG_GLB);
 
-	rate = clk_get_rate(sfc->clk);
-	val = readl(sfc->base + SFC_REG_DEV_CONF);
-	if (sfc->soc_info->version >= ID_X1600 && rate >= 200000000)
-		u32p_replace_bits(&val, DEV_CONF_SMP_DELAY_180DEG, DEV_CONF_SMP_DELAY_MASK);
-	else if (sfc->soc_info->version == ID_X1000 && rate >= 100000000)
-		u32p_replace_bits(&val, DEV_CONF_SMP_DELAY_HALF_CYCLE, DEV_CONF_SMP_DELAY_MASK);
-	writel(val, sfc->base + SFC_REG_DEV_CONF);
+	ingenic_sfc_set_clock(sfc, spi->max_speed_hz);
+
+	dev_dbg(sfc->dev, "input clock %lu Hz for %u Hz max, DEV_CONF %#x\n",
+		clk_get_rate(sfc->clk), spi->max_speed_hz,
+		readl(sfc->base + SFC_REG_DEV_CONF));
 
 	return 0;
 }
@@ -611,6 +648,7 @@ static int ingenic_sfc_probe(struct platform_device *pdev)
 	sfc->clk = devm_clk_get_enabled(dev, "sfc");
 	if (IS_ERR(sfc->clk))
 		return dev_err_probe(dev, PTR_ERR(sfc->clk), "failed to enable the clock\n");
+	sfc->max_rate = clk_get_rate(sfc->clk);
 
 	sfc->irq = platform_get_irq(pdev, 0);
 	if (sfc->irq < 0)
