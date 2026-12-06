@@ -39,6 +39,21 @@
 		#size-cells = <1>;
 		ranges;
 
+		/*
+		 * Kept across a warm reset to read back a panic. Clear of the kernel
+		 * and of the boot loader's load address, 32 MiB, inside every
+		 * board's RAM split
+		 */
+		ramoops@1fe0000 {
+			compatible = "ramoops";
+			reg = <0x1fe0000 0x20000>;
+			no-map;
+			record-size = <0x4000>;
+			console-size = <0x10000>;
+			pmsg-size = <0x4000>;
+			mem-type = <1>;
+		};
+
 		rmem: rmem@2900000 {
 			reg = <0x2900000 0x1700000>;
 			no-map;
