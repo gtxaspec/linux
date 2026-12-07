@@ -49,6 +49,7 @@
 #define AW87390_DEV_DEFAULT_CH		(0)
 #define AW87390_INIT_PROFILE		(0)
 #define AW87390_REG_DELAY_TIME		(1000)
+#define AW87390_HW_DELAY_US		(2000)
 #define AW87390_I2C_NAME		"aw87390"
 #define AW87390_ACF_FILE		"aw87390_acf.bin"
 
@@ -166,6 +167,7 @@ struct aw87390 {
 	struct regmap *regmap;
 	struct aw_container *aw_cfg;
 	struct regulator *vdd_reg;
+	struct gpio_desc *reset;
 };
 
 #endif
