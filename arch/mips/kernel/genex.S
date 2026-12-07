@@ -118,21 +118,29 @@ LEAF(r4k_wait)
 	 * have set TIF_NEED_RESCHED or caused a timer to need resched.
 	 * Fall through -- see skipover_handler below -- and have the
 	 * idle loop take care of things.
+	 *
+	 * The WAIT itself must be part of the region: an interrupt can be
+	 * taken with EPC at the WAIT (seen on XBurst1: an interrupt that is
+	 * requested around the EI is only taken once the WAIT is the next
+	 * instruction).  Left outside the region, the handler would return
+	 * to the WAIT with TIF_NEED_RESCHED or a new timer already pending,
+	 * and the CPU would sleep until the next interrupt.
 	 */
-1:	.fill	0
-	/* The R2 EI/EHB sequence takes 8 bytes, otherwise pad up.  */
-	.if	1b - 0b > 32
-	.error	"overlong idle interrupt region"
-	.elseif	1b - 0b > 8
-	.align	4
-	.endif
-2:	.fill	0
-	.equ	r4k_wait_idle_size, 2b - 0b
-	/* End of idle interrupt region; size has to be a power of 2. */
 	.set	MIPS_ISA_ARCH_LEVEL_RAW
 r4k_wait_insn:
 	wait
+1:	.fill	0
+	/* The R2 EI/EHB/WAIT sequence takes 12 bytes, otherwise pad up.  */
+	.if	1b - 0b > 32
+	.error	"overlong idle interrupt region"
+	.elseif	1b - 0b > 16
+	.align	5
+	.else
+	.align	4
+	.endif
 r4k_wait_exit:
+	.equ	r4k_wait_idle_size, r4k_wait_exit - 0b
+	/* End of idle interrupt region; size has to be a power of 2. */
 	.set	mips0
 	local_irq_disable
 	jr	ra
@@ -145,11 +153,11 @@ r4k_wait_exit:
 	.set	noat
 	MFC0	k0, CP0_EPC
 	/* Subtract/add 2 to let the ISA bit propagate through the mask.  */
-	PTR_LA	k1, r4k_wait_insn - 2
+	PTR_LA	k1, r4k_wait_exit - 2
 	ori	k0, r4k_wait_idle_size - 2
 	.set	noreorder
 	bne	k0, k1, \handler
-	 PTR_ADDIU	k0, r4k_wait_exit - r4k_wait_insn + 2
+	 PTR_ADDIU	k0, 2
 	.set	reorder
 	MTC0	k0, CP0_EPC
 	.set pop
