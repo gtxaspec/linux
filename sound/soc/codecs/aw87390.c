@@ -8,6 +8,8 @@
 //
 
 #include <linux/cleanup.h>
+#include <linux/delay.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/firmware.h>
 #include <linux/regmap.h>
@@ -115,6 +117,15 @@ static int aw87390_dev_fw_update(struct aw_device *aw_dev)
 	return 0;
 }
 
+static void aw87390_hw_enable(struct aw87390 *aw87390, bool enable)
+{
+	if (!aw87390->reset)
+		return;
+
+	gpiod_set_value_cansleep(aw87390->reset, !enable);
+	usleep_range(AW87390_HW_DELAY_US, AW87390_HW_DELAY_US + 1000);
+}
+
 static int aw87390_power_off(struct aw_device *aw_dev)
 {
 	int ret;
@@ -127,6 +138,7 @@ static int aw87390_power_off(struct aw_device *aw_dev)
 	ret = regmap_write(aw_dev->regmap, AW87390_SYSCTRL_REG, AW87390_POWER_DOWN_VALUE);
 	if (ret)
 		return ret;
+	aw87390_hw_enable(dev_get_drvdata(aw_dev->dev), false);
 	aw_dev->status = AW87390_DEV_PW_OFF;
 
 	return 0;
@@ -145,6 +157,8 @@ static int aw87390_power_on(struct aw_device *aw_dev)
 		dev_err(aw_dev->dev, "fw not load\n");
 		return -EINVAL;
 	}
+
+	aw87390_hw_enable(dev_get_drvdata(aw_dev->dev), true);
 
 	ret = regmap_write(aw_dev->regmap, AW87390_SYSCTRL_REG, AW87390_POWER_DOWN_VALUE);
 	if (ret)
@@ -553,6 +567,15 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 		return dev_err_probe(&i2c->dev, PTR_ERR(aw87390->regmap),
 					"failed to init regmap\n");
 
+	aw87390->reset = devm_gpiod_get_optional(&i2c->dev, "reset", GPIOD_OUT_HIGH);
+	if (IS_ERR(aw87390->reset))
+		return dev_err_probe(&i2c->dev, PTR_ERR(aw87390->reset),
+				     "failed to get reset gpio\n");
+
+	/* pulse reset, the chip is only reachable on I2C with it released */
+	usleep_range(AW87390_HW_DELAY_US, AW87390_HW_DELAY_US + 1000);
+	aw87390_hw_enable(aw87390, true);
+
 	/* aw pa init */
 	ret = aw87390_init(aw87390, i2c, aw87390->regmap);
 	if (ret)
@@ -561,6 +584,9 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 	ret = regmap_write(aw87390->regmap, AW87390_ID_REG, AW87390_SOFT_RESET_VALUE);
 	if (ret)
 		return ret;
+
+	/* held in reset until a stream needs it */
+	aw87390_hw_enable(aw87390, false);
 
 	switch (aw87390->aw_pa->chip_id) {
 	case AW87390_CHIP_ID:

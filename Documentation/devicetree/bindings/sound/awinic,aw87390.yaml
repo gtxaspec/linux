@@ -28,6 +28,12 @@ properties:
   reg:
     maxItems: 1
 
+  reset-gpios:
+    description:
+      GPIO connected to the chip's shutdown (reset) pin. The chip is held
+      in reset while no stream is playing.
+    maxItems: 1
+
   "#sound-dai-cells":
     const: 0
 
@@ -70,12 +76,14 @@ allOf:
 
 examples:
   - |
+    #include <dt-bindings/gpio/gpio.h>
     i2c {
         #address-cells = <1>;
         #size-cells = <0>;
         audio-codec@58 {
             compatible = "awinic,aw87390";
             reg = <0x58>;
+            reset-gpios = <&gpio 31 GPIO_ACTIVE_LOW>;
             #sound-dai-cells = <0>;
             awinic,audio-channel = <0>;
         };
