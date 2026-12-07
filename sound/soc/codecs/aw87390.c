@@ -267,13 +267,13 @@ static int aw87390_request_firmware_file(struct aw87390 *aw87390)
 
 	aw87390->aw_pa->fw_status = AW87390_DEV_FW_FAILED;
 
-	ret = request_firmware(&cont, AW87390_ACF_FILE, aw87390->aw_pa->dev);
+	ret = request_firmware(&cont, aw87390->acf_file, aw87390->aw_pa->dev);
 	if (ret)
 		return dev_err_probe(aw87390->aw_pa->dev, ret,
-					"load [%s] failed!\n", AW87390_ACF_FILE);
+					"load [%s] failed!\n", aw87390->acf_file);
 
 	dev_dbg(aw87390->aw_pa->dev, "loaded %s - size: %zu\n",
-			AW87390_ACF_FILE, cont ? cont->size : 0);
+			aw87390->acf_file, cont ? cont->size : 0);
 
 	aw87390->aw_cfg = devm_kzalloc_flex(aw87390->aw_pa->dev,
 					    *aw87390->aw_cfg, data, cont->size);
@@ -285,7 +285,7 @@ static int aw87390_request_firmware_file(struct aw87390 *aw87390)
 
 	ret = aw88395_dev_load_acf_check(aw87390->aw_pa, aw87390->aw_cfg);
 	if (ret) {
-		dev_err(aw87390->aw_pa->dev, "load [%s] failed!\n", AW87390_ACF_FILE);
+		dev_err(aw87390->aw_pa->dev, "load [%s] failed!\n", aw87390->acf_file);
 		return ret;
 	}
 
@@ -365,6 +365,21 @@ static const struct snd_soc_dapm_widget aw87390_dapm_widgets[] = {
 	SND_SOC_DAPM_PGA_E("SPK PA", SND_SOC_NOPM, 0, 0, NULL, 0, aw87390_drv_event,
 			       SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
 	SND_SOC_DAPM_OUTPUT("OUT"),
+};
+
+/*
+ * No IN pin: an always connected input would keep the PA powered. The board
+ * routes the analog source straight to "SPK PA", so the amplifier only runs
+ * while a stream feeds it.
+ */
+static const struct snd_soc_dapm_widget aw87559_dapm_widgets[] = {
+	SND_SOC_DAPM_PGA_E("SPK PA", SND_SOC_NOPM, 0, 0, NULL, 0, aw87390_drv_event,
+			       SND_SOC_DAPM_PRE_PMU | SND_SOC_DAPM_POST_PMD),
+	SND_SOC_DAPM_OUTPUT("OUT"),
+};
+
+static const struct snd_soc_dapm_route aw87559_dapm_routes[] = {
+	{ "OUT", NULL, "SPK PA" },
 };
 
 static const struct snd_soc_dapm_widget aw87391_rgds_dapm_widgets[] = {
@@ -477,6 +492,16 @@ static const struct snd_soc_component_driver soc_codec_dev_aw87390 = {
 	.num_controls = ARRAY_SIZE(aw87390_controls),
 };
 
+static const struct snd_soc_component_driver soc_codec_dev_aw87559 = {
+	.probe = aw87390_codec_probe,
+	.dapm_widgets = aw87559_dapm_widgets,
+	.num_dapm_widgets = ARRAY_SIZE(aw87559_dapm_widgets),
+	.dapm_routes = aw87559_dapm_routes,
+	.num_dapm_routes = ARRAY_SIZE(aw87559_dapm_routes),
+	.controls = aw87390_controls,
+	.num_controls = ARRAY_SIZE(aw87390_controls),
+};
+
 static const struct snd_soc_component_driver soc_codec_dev_anbernic_rgds = {
 	.probe = aw87391_rgds_codec_probe,
 	.dapm_widgets = aw87391_rgds_dapm_widgets,
@@ -516,9 +541,14 @@ static int aw87390_init(struct aw87390 *aw87390, struct i2c_client *i2c, struct 
 	switch (chip_id) {
 	case AW87390_CHIP_ID:
 		aw_dev->chip_id = AW87390_CHIP_ID;
+		aw87390->acf_file = AW87390_ACF_FILE;
 		break;
 	case AW87391_CHIP_ID:
 		aw_dev->chip_id = AW87391_CHIP_ID;
+		break;
+	case AW87559_CHIP_ID:
+		aw_dev->chip_id = AW87559_CHIP_ID;
+		aw87390->acf_file = AW87559_ACF_FILE;
 		break;
 	default:
 		dev_err(&i2c->dev, "unsupported device\n");
@@ -593,6 +623,10 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 		ret = devm_snd_soc_register_component(&i2c->dev,
 					&soc_codec_dev_aw87390, NULL, 0);
 		break;
+	case AW87559_CHIP_ID:
+		ret = devm_snd_soc_register_component(&i2c->dev,
+					&soc_codec_dev_aw87559, NULL, 0);
+		break;
 	case AW87391_CHIP_ID:
 		priv = of_device_get_match_data(&i2c->dev);
 		if (!priv)
@@ -612,6 +646,7 @@ static int aw87390_i2c_probe(struct i2c_client *i2c)
 
 static const struct of_device_id aw87390_of_match[] = {
 	{ .compatible = "awinic,aw87390" },
+	{ .compatible = "awinic,aw87559" },
 	{ .compatible = "anbernic,rgds-amp", .data = &soc_codec_dev_anbernic_rgds },
 	{},
 };
@@ -620,6 +655,7 @@ MODULE_DEVICE_TABLE(of, aw87390_of_match);
 static const struct i2c_device_id aw87390_i2c_id[] = {
 	{ .name = AW87390_I2C_NAME },
 	{ .name = AW87391_I2C_NAME },
+	{ .name = AW87559_I2C_NAME },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, aw87390_i2c_id);

@@ -4,7 +4,7 @@
 $id: http://devicetree.org/schemas/sound/awinic,aw87390.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Awinic Aw87390 Audio Amplifier
+title: Awinic Aw87390 and Aw87559 Audio Amplifiers
 
 maintainers:
   - Weidong Wang <wangweidong.a@awinic.com>
@@ -20,6 +20,7 @@ properties:
     oneOf:
       - enum:
           - awinic,aw87390
+          - awinic,aw87559
       - items:
           - enum:
               - anbernic,rgds-amp
