@@ -2,6 +2,7 @@
 
 #include "thingino-t40-wyze-cam3pro.dts"
 #include "t40-asoc.dtsi"
+#include "t40-wyze-cam3pro-amp-asoc.dtsi"
 
 / {
 	model = "Wyze Cam v3 Pro (T40XP), ALSA audio";

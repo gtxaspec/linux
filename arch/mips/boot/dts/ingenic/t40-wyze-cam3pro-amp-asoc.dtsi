@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The Wyze Cam v3 Pro speaker amplifier (AW87559 on I2C3) through the
+ * aw87390 ALSA driver, in place of the vendor aw87xxx module's node: the
+ * codec headphone output feeds the amplifier, which drives the speaker.
+ * The register profiles come from aw87559_acf.bin.
+ */
+
+&i2c3 {
+	amp: amplifier@58 {
+		compatible = "awinic,aw87559";
+		/delete-property/ reset-gpio;
+		/delete-property/ pa-channel;
+		reset-gpios = <&gpb 31 GPIO_ACTIVE_LOW>;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Speaker Amp";
+	};
+};
+
+&sound {
+	simple-audio-card,aux-devs = <&amp>;
+	simple-audio-card,routing = "Speaker Amp SPK PA", "HPOUT";
+};
