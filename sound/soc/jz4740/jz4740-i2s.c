@@ -66,6 +66,9 @@
 
 #define JZ_AIC_I2S_STATUS_BUSY		BIT(2)
 
+/* The master clock the CPM dividers are parked at until a stream sets one */
+#define JZ_AIC_CPM_IDLE_MCLK		(256 * 8000)
+
 struct i2s_soc_info {
 	struct snd_soc_dai_driver *dai;
 
@@ -868,6 +871,19 @@ static int jz4740_i2s_dev_probe(struct platform_device *pdev)
 	ret = devm_clk_bulk_get(dev, i2s->num_i2s_clks, i2s->i2s_clks);
 	if (ret)
 		return ret;
+
+	/*
+	 * Until it is set, a CPM divider sits at M/N = 1/2, half the PLL
+	 * rate, and startup() opens its gate before hw_params() has set a
+	 * rate. One burst of that clock upsets the internal codec until its
+	 * next reset, so no divider is left as found.
+	 */
+	for (i = 0; i < i2s->soc_info->num_cpm_dividers; i++) {
+		ret = clk_set_rate(i2s->i2s_clks[i2s->num_i2s_clks - 1 - i].clk,
+				   JZ_AIC_CPM_IDLE_MCLK);
+		if (ret)
+			return dev_err_probe(dev, ret, "parking the I2S divider\n");
+	}
 
 	i2s->regmap = devm_regmap_init_mmio(&pdev->dev, regs,
 					    &jz4740_i2s_regmap_config);
