@@ -137,6 +137,9 @@
 
 #define AW87391_I2C_NAME                "aw87391"
 
+#define AW87559_I2C_NAME		"aw87559"
+#define AW87559_ACF_FILE		"aw87559_acf.bin"
+
 #define AW87390_PROFILE_EXT(xname, profile_info, profile_get, profile_set) \
 { \
 	.iface = SNDRV_CTL_ELEM_IFACE_MIXER, \
@@ -149,6 +152,7 @@
 enum aw87390_id {
 	AW87390_CHIP_ID = 0x76,
 	AW87391_CHIP_ID = 0xc1,
+	AW87559_CHIP_ID = 0x5a,
 };
 
 enum {
@@ -168,6 +172,7 @@ struct aw87390 {
 	struct aw_container *aw_cfg;
 	struct regulator *vdd_reg;
 	struct gpio_desc *reset;
+	const char *acf_file;
 };
 
 #endif
