@@ -1839,6 +1839,13 @@ static inline void cpu_probe_ingenic(struct cpuinfo_mips *c, unsigned int cpu)
 		 * that matches an entry still to be rewritten is fatal here.
 		 */
 		c->options |= MIPS_CPU_TLBINV;
+		/*
+		 * Count does not run (it reads 0) and the boot core's Compare
+		 * is left at 0, so Count == Compare and the timer interrupt
+		 * (IP7, masked) stays pending. A pending interrupt makes WAIT
+		 * return at once, which turns the idle loop into a busy loop.
+		 */
+		write_c0_compare(0xffffffff);
 		break;
 
 	default:
