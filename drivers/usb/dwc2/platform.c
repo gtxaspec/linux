@@ -91,6 +91,21 @@ static int dwc2_get_dr_mode(struct dwc2_hsotg *hsotg)
 	return 0;
 }
 
+/* Only a fixed role is passed on: OTG leaves the PHY as it was set up */
+static void dwc2_phy_set_dr_mode(struct dwc2_hsotg *hsotg)
+{
+	switch (hsotg->dr_mode) {
+	case USB_DR_MODE_HOST:
+		phy_set_mode(hsotg->phy, PHY_MODE_USB_HOST);
+		break;
+	case USB_DR_MODE_PERIPHERAL:
+		phy_set_mode(hsotg->phy, PHY_MODE_USB_DEVICE);
+		break;
+	default:
+		break;
+	}
+}
+
 static int __dwc2_lowlevel_hw_enable(struct dwc2_hsotg *hsotg)
 {
 	struct platform_device *pdev = to_platform_device(hsotg->dev);
@@ -124,6 +139,8 @@ static int __dwc2_lowlevel_hw_enable(struct dwc2_hsotg *hsotg)
 			if (ret)
 				phy_exit(hsotg->phy);
 		}
+		if (ret == 0)
+			dwc2_phy_set_dr_mode(hsotg);
 	}
 
 	if (ret)
