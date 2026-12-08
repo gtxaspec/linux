@@ -125,6 +125,12 @@
 
 /* 64 32-bit words */
 #define SFC_FIFO_BYTES					256
+/*
+ * PIO streams a transfer through the FIFO in threshold-sized steps, so its
+ * length is not bound by the FIFO. A flash page with its spare area must go
+ * in one operation, see ingenic_sfc_adjust_op_size().
+ */
+#define SFC_MAX_DATA_BYTES				8192
 /* RREQ comes with this many words in the FIFO, the vendor drains that much per request */
 #define SFC_THRESHOLD_WORDS				63
 
@@ -169,9 +175,8 @@ static irqreturn_t ingenic_sfc_irq_handler(int irq, void *data)
 
 static int ingenic_sfc_adjust_op_size(struct spi_mem *mem, struct spi_mem_op *op)
 {
-	/* PIO through the FIFO */
-	if (op->data.nbytes > SFC_FIFO_BYTES)
-		op->data.nbytes = SFC_FIFO_BYTES;
+	if (op->data.nbytes > SFC_MAX_DATA_BYTES)
+		op->data.nbytes = SFC_MAX_DATA_BYTES;
 
 	return 0;
 }
@@ -194,11 +199,8 @@ static bool ingenic_sfc_supports_op(struct spi_mem *mem, const struct spi_mem_op
 		return false;
 	}
 
-	/*
-	 * Data goes through the FIFO in one go, any length up to its size;
-	 * adjust_op_size() splits longer transfers.
-	 */
-	if (op->data.nbytes > SFC_FIFO_BYTES)
+	/* adjust_op_size() splits longer transfers */
+	if (op->data.nbytes > SFC_MAX_DATA_BYTES)
 		return false;
 
 	/* Max 6 bytes address width supported */
