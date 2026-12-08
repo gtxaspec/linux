@@ -42,6 +42,7 @@
 #define CGU_REG_BT0CDR		0xb8
 #define CGU_REG_EL200CDR	0xbc
 #define CGU_REG_VPLL		0xe0
+#define CGU_REG_CPCSR		0xd4
 #define CGU_REG_PWMCDR		0xfc
 
 /*
@@ -200,7 +201,8 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T41_CLK_CPUMUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, -1, -1 },
+		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR1, 16 },
 	},
 
@@ -208,7 +210,8 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T41_CLK_CPUMUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, -1, -1 },
+		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 	},
 
 	[T41_CLK_AHB0] = {
@@ -216,7 +219,8 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { -1, T41_CLK_SCLKA, T41_CLK_MPLL, -1 },
 		.mux = { CGU_REG_CPCCR, 26, 2 },
-		.div = { CGU_REG_CPCCR, 8, 1, 4, 21, -1, -1 },
+		.div = { CGU_REG_CPCCR, 8, 1, 4, 21, 1, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR1, 10 },
 	},
 
@@ -231,14 +235,16 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		"ahb2", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T41_CLK_AHB2_MUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 12, 1, 4, 20, -1, -1 },
+		.div = { CGU_REG_CPCCR, 12, 1, 4, 20, 2, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 	},
 
 	[T41_CLK_PCLK] = {
 		"pclk", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T41_CLK_AHB2_MUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 16, 1, 4, 20, -1, -1 },
+		.div = { CGU_REG_CPCCR, 16, 1, 4, 20, 2, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 	},
 
 	[T41_CLK_DDR] = {
