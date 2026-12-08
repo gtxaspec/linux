@@ -595,9 +595,10 @@ static int ingenic_clk_determine_rate(struct clk_hw *hw,
 static inline int ingenic_clk_check_stable(struct ingenic_cgu *cgu,
 					   const struct ingenic_cgu_clk_info *clk_info)
 {
+	unsigned int off = clk_info->div.busy_reg ?: clk_info->div.reg;
 	u32 reg;
 
-	return readl_poll_timeout(cgu->base + clk_info->div.reg, reg,
+	return readl_poll_timeout(cgu->base + off, reg,
 				  !(reg & BIT(clk_info->div.busy_bit)),
 				  0, 100 * USEC_PER_MSEC);
 }
