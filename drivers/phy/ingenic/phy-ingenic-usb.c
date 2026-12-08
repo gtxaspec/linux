@@ -79,6 +79,7 @@
 #define USBRDT_IDDIG_REG			BIT(23)
 #define USBRDT_VBFIL_EN				BIT(2)
 #define USBRDT_RDT_T21				0x96
+#define USBRDT_RDT_MASK				GENMASK(22, 0)
 
 /* bits within the USBPCR1 register */
 #define USBPCR1_BVLD_REG			BIT(31)
@@ -104,6 +105,10 @@
 #define T21_SPENDN_US			10
 #define T21_PHY_SETTLE_US		550
 #define T21_UTMI_RST_US			10
+
+#define T10_OTG_RESET_US		10
+#define T10_SPENDN_US			45
+#define T10_POR_MS			1
 
 struct ingenic_soc_info {
 	void (*usb_phy_init)(struct phy *phy);
@@ -341,6 +346,28 @@ static const struct ingenic_soc_info x2000_soc_info = {
 	.usb_phy_init = x2000_usb_phy_init,
 };
 
+static u32 t10_usb_phy_setup(struct regmap *map)
+{
+	regmap_update_bits(map, REG_USBPCR1_OFFSET,
+			   USBPCR1_DPPD | USBPCR1_DMPD |
+			   USBPCR1_REFCLKDIV_MASK | USBPCR1_WORD_IF_16BIT,
+			   USBPCR1_DPPD | USBPCR1_DMPD | USBPCR1_WORD_IF_16BIT |
+			   FIELD_PREP(USBPCR1_REFCLKDIV_MASK,
+				      USBPCR1_REFCLKDIV_24M));
+	regmap_write(map, REG_USBVBFIL_OFFSET, 0);
+
+	/* The IDDIG and UTMI reset bits keep their value */
+	regmap_update_bits(map, REG_USBRDT_OFFSET,
+			   USBRDT_VBFIL_LD_EN | USBRDT_RDT_MASK,
+			   USBRDT_VBFIL_LD_EN | USBRDT_RDT_T21);
+
+	return USBPCR_USB_MODE | USBPCR_COMMONONN | USBPCR_TXPREEMPHTUNE |
+	       FIELD_PREP(USBPCR_IDPULLUP_MASK, USBPCR_IDPULLUP_OTG) |
+	       FIELD_PREP(USBPCR_SQRXTUNE_MASK, USBPCR_SQRXTUNE_DCR_20PCT) |
+	       FIELD_PREP(USBPCR_TXHSXVTUNE_MASK, USBPCR_TXHSXVTUNE_DCR_15MV) |
+	       FIELD_PREP(USBPCR_TXVREFTUNE_MASK, USBPCR_TXVREFTUNE_INC_25PPT);
+}
+
 static u32 t21_usb_phy_setup(struct regmap *map)
 {
 	regmap_update_bits(map, REG_USBPCR1_OFFSET,
@@ -425,6 +452,46 @@ static int t21_usb_phy_init(struct phy *phy)
 	return 0;
 }
 
+/*
+ * The T10 releases the OTG controller from reset, takes the PHY out of
+ * suspend and only then pulses its power-on reset; the UTMI interface is
+ * not held in reset.
+ */
+static int t10_usb_phy_init(struct phy *phy)
+{
+	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+	struct regmap *map = priv->regmap;
+	u32 reg;
+	int err;
+
+	err = reset_control_assert(priv->reset);
+	if (err)
+		return err;
+
+	udelay(T10_OTG_RESET_US);
+
+	err = reset_control_deassert(priv->reset);
+	if (err)
+		return err;
+
+	reg = priv->soc_info->usb_phy_setup(map);
+
+	err = clk_prepare_enable(priv->clk);
+	if (err) {
+		dev_err(&phy->dev, "Unable to start clock: %d\n", err);
+		return err;
+	}
+
+	udelay(T10_SPENDN_US);
+
+	regmap_write(map, REG_USBPCR_OFFSET, reg | USBPCR_POR);
+	mdelay(T10_POR_MS);
+	regmap_write(map, REG_USBPCR_OFFSET, reg);
+	mdelay(T10_POR_MS);
+
+	return 0;
+}
+
 static const struct phy_ops t21_usb_phy_ops = {
 	.init		= t21_usb_phy_init,
 	.exit		= ingenic_usb_phy_exit,
@@ -468,7 +535,22 @@ static const struct phy_ops t20_usb_phy_ops = {
 	.owner		= THIS_MODULE,
 };
 
-/* The T20 PHY is controlled through the CPM alone */
+static const struct phy_ops t10_usb_phy_ops = {
+	.init		= t10_usb_phy_init,
+	.exit		= ingenic_usb_phy_exit,
+	.power_on	= ingenic_usb_phy_power_on,
+	.power_off	= ingenic_usb_phy_power_off,
+	.set_mode	= t20_usb_phy_set_mode,
+	.owner		= THIS_MODULE,
+};
+
+/* The T10 and T20 PHYs are controlled through the CPM alone */
+static const struct ingenic_soc_info t10_soc_info = {
+	.usb_phy_setup = t10_usb_phy_setup,
+	.ops = &t10_usb_phy_ops,
+	.cpm_window = true,
+};
+
 static const struct ingenic_soc_info t20_soc_info = {
 	.usb_phy_setup = t21_usb_phy_setup,
 	.ops = &t20_usb_phy_ops,
@@ -560,6 +642,7 @@ static const struct of_device_id ingenic_usb_phy_of_matches[] = {
 	{ .compatible = "ingenic,jz4770-phy", .data = &jz4770_soc_info },
 	{ .compatible = "ingenic,jz4775-phy", .data = &jz4775_soc_info },
 	{ .compatible = "ingenic,jz4780-phy", .data = &jz4780_soc_info },
+	{ .compatible = "ingenic,t10-phy", .data = &t10_soc_info },
 	{ .compatible = "ingenic,t20-phy", .data = &t20_soc_info },
 	{ .compatible = "ingenic,t21-phy", .data = &t21_soc_info },
 	{ .compatible = "ingenic,t32-phy", .data = &t32_soc_info },
