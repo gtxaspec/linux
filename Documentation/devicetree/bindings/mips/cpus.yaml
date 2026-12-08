@@ -50,6 +50,8 @@ properties:
 
   device_type: true
 
+  operating-points-v2: true
+
 allOf:
   - $ref: /schemas/opp/opp-v1.yaml#
   - if:
