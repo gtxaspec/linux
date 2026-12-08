@@ -402,6 +402,16 @@
 		clocks = <&cgu T32_CLK_HASH>;
 	};
 
+	aes: crypto@13430000 {
+		compatible = "ingenic,t33-aes", "ingenic,t31-aes";
+		reg = <0x13430000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <23>;
+
+		clocks = <&cgu T32_CLK_AES>;
+	};
+
 	des: crypto@10061000 {
 		compatible = "ingenic,t33-des";
 		reg = <0x10061000 0x38>;

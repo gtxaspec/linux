@@ -457,6 +457,16 @@
 		clocks = <&cgu A1_CLK_HASH>;
 	};
 
+	aes: crypto@13430000 {
+		compatible = "ingenic,a1-aes", "ingenic,t31-aes";
+		reg = <0x13430000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <23>;
+
+		clocks = <&cgu A1_CLK_AES>;
+	};
+
 	sfc0: spi@13440000 {
 		compatible = "ingenic,a1-sfc", "ingenic,t32-sfc";
 		reg = <0x13440000 0x10000>;

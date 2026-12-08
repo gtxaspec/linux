@@ -530,6 +530,16 @@
 		clocks = <&cgu T40_CLK_HASH>;
 	};
 
+	aes: crypto@13430000 {
+		compatible = "ingenic,t40-aes", "ingenic,t31-aes";
+		reg = <0x13430000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <23>;
+
+		clocks = <&cgu T40_CLK_AES>;
+	};
+
 	otg_phy: usb-phy@10060000 {
 		compatible = "ingenic,t40-phy", "ingenic,t32-phy";
 		reg = <0x10060000 0x1000>;
