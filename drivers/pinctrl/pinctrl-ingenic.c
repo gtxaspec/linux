@@ -3052,6 +3052,9 @@ static int t31_ssi0_dt_pins[] = { 0x4b, };
 static int t31_ssi0_dr_pins[] = { 0x4c, };
 static int t31_ssi0_clk_pins[] = { 0x4d, };
 static int t31_ssi0_ce_pins[] = { 0x4e, };
+/* The vendor names the pads of SSI1, not their roles */
+static int t31_ssi1_b1_pins[] = { 0x31, 0x32, 0x39, 0x3a, };
+static int t31_ssi1_b2_pins[] = { 0x3b, 0x3c, 0x3d, 0x3e, };
 static int t31_mac_rmii_pins[] = {
 	0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e,
 };
@@ -3101,6 +3104,8 @@ static const struct group_desc t31_groups[] = {
 	INGENIC_PIN_GROUP("ssi0-dr", t31_ssi0_dr, 0),
 	INGENIC_PIN_GROUP("ssi0-clk", t31_ssi0_clk, 0),
 	INGENIC_PIN_GROUP("ssi0-ce", t31_ssi0_ce, 0),
+	INGENIC_PIN_GROUP("ssi1-b1", t31_ssi1_b1, 1),
+	INGENIC_PIN_GROUP("ssi1-b2", t31_ssi1_b2, 2),
 	INGENIC_PIN_GROUP("mac-rmii", t31_mac_rmii, 0),
 	INGENIC_PIN_GROUP("pwm0", t31_pwm_pwm0, 0),
 	INGENIC_PIN_GROUP("pwm1", t31_pwm_pwm1, 0),
@@ -3135,6 +3140,8 @@ static const char *t31_sfc_groups[] = { "sfc-data", };
 static const char *t31_ssi0_groups[] = {
 	"ssi0-dt", "ssi0-dr", "ssi0-clk", "ssi0-ce",
 };
+
+static const char * const t31_ssi1_groups[] = { "ssi1-b1", "ssi1-b2", };
 static const char *t31_mac_groups[] = { "mac-rmii", };
 static const char * const t31_pwm0_groups[] = { "pwm0", "pwm0-pa14", "pwm0-pb17", };
 static const char * const t31_pwm1_groups[] = { "pwm1", "pwm1-pa22", "pwm1-pb18", };
@@ -3153,6 +3160,7 @@ static const struct pinfunction t31_functions[] = {
 	INGENIC_PIN_FUNCTION("mmc1", t31_mmc1),
 	INGENIC_PIN_FUNCTION("sfc", t31_sfc),
 	INGENIC_PIN_FUNCTION("ssi0", t31_ssi0),
+	INGENIC_PIN_FUNCTION("ssi1", t31_ssi1),
 	INGENIC_PIN_FUNCTION("mac", t31_mac),
 	INGENIC_PIN_FUNCTION("pwm0", t31_pwm0),
 	INGENIC_PIN_FUNCTION("pwm1", t31_pwm1),
@@ -3216,6 +3224,8 @@ static int t21_ssi0_dt_pins[] = { 0x4b, };
 static int t21_ssi0_dr_pins[] = { 0x4c, };
 static int t21_ssi0_clk_pins[] = { 0x4d, };
 static int t21_ssi0_ce_pins[] = { 0x4e, };
+/* The vendor names the pads of SSI1, not their roles */
+static int t21_ssi1_b_pins[] = { 0x28, 0x29, 0x2a, 0x2b, 0x2d, 0x2e, };
 /* The pads of the external RMII PHY; the internal PHY needs none */
 static int t21_mac_rmii_pins[] = {
 	0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2d, 0x2e, 0x2f, 0x30,
@@ -3264,6 +3274,7 @@ static const struct group_desc t21_groups[] = {
 	INGENIC_PIN_GROUP("ssi0-dr", t21_ssi0_dr, 0),
 	INGENIC_PIN_GROUP("ssi0-clk", t21_ssi0_clk, 0),
 	INGENIC_PIN_GROUP("ssi0-ce", t21_ssi0_ce, 0),
+	INGENIC_PIN_GROUP("ssi1-b", t21_ssi1_b, 1),
 	INGENIC_PIN_GROUP("mac-rmii", t21_mac_rmii, 0),
 	INGENIC_PIN_GROUP("mac-ephy-led", t21_mac_ephy_led, 2),
 	INGENIC_PIN_GROUP("mac-ephy-led-link", t21_mac_ephy_led_link, 2),
@@ -3296,6 +3307,8 @@ static const char *t21_sfc_groups[] = { "sfc-data", "sfc-quad", };
 static const char *t21_ssi0_groups[] = {
 	"ssi0-dt", "ssi0-dr", "ssi0-clk", "ssi0-ce",
 };
+
+static const char * const t21_ssi1_groups[] = { "ssi1-b", };
 static const char *t21_mac_groups[] = {
 	"mac-rmii", "mac-ephy-led", "mac-ephy-led-link",
 };
@@ -3323,6 +3336,7 @@ static const struct pinfunction t21_functions[] = {
 	INGENIC_PIN_FUNCTION("mmc1", t21_mmc1),
 	INGENIC_PIN_FUNCTION("sfc", t21_sfc),
 	INGENIC_PIN_FUNCTION("ssi0", t21_ssi0),
+	INGENIC_PIN_FUNCTION("ssi1", t21_ssi1),
 	INGENIC_PIN_FUNCTION("mac", t21_mac),
 	INGENIC_PIN_FUNCTION("pwm0", t21_pwm0),
 	INGENIC_PIN_FUNCTION("pwm1", t21_pwm1),
@@ -3530,6 +3544,8 @@ static int t30_sfc_data_pins[] = { 0x17, 0x18, 0x1b, 0x1c, };
 static int t30_sfc_quad_pins[] = { 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, };
 /* The vendor names six pads for SSI0, not their roles */
 static int t30_ssi0_pins[] = { 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, };
+static int t30_ssi1_c_pins[] = { 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, };
+static int t30_ssi1_d_pins[] = { 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, };
 static int t30_mac_rmii_pins[] = {
 	0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2d, 0x2e, 0x2f, 0x30,
 };
@@ -3575,6 +3591,8 @@ static const struct group_desc t30_groups[] = {
 	INGENIC_PIN_GROUP("sfc-data", t30_sfc_data, 1),
 	INGENIC_PIN_GROUP("sfc-quad", t30_sfc_quad, 1),
 	INGENIC_PIN_GROUP("ssi0-pc", t30_ssi0, 0),
+	INGENIC_PIN_GROUP("ssi1-pc", t30_ssi1_c, 1),
+	INGENIC_PIN_GROUP("ssi1-pd", t30_ssi1_d, 2),
 	INGENIC_PIN_GROUP("mac-rmii", t30_mac_rmii, 0),
 	INGENIC_PIN_GROUP("pwm0", t30_pwm0, 0),
 	INGENIC_PIN_GROUP("pwm1", t30_pwm1, 0),
@@ -3609,6 +3627,8 @@ static const char *t30_mmc0_groups[] = { "mmc0-1bit", "mmc0-4bit", };
 static const char *t30_mmc1_groups[] = { "mmc1-4bit", };
 static const char *t30_sfc_groups[] = { "sfc-data", "sfc-quad", };
 static const char *t30_ssi0_groups[] = { "ssi0-pc", };
+
+static const char * const t30_ssi1_groups[] = { "ssi1-pc", "ssi1-pd", };
 static const char *t30_mac_groups[] = { "mac-rmii", };
 static const char * const t30_pwm0_groups[] = { "pwm0", "pwm0-pc11", };
 static const char * const t30_pwm1_groups[] = { "pwm1", "pwm1-pc12", };
@@ -3633,6 +3653,7 @@ static const struct pinfunction t30_functions[] = {
 	INGENIC_PIN_FUNCTION("mmc1", t30_mmc1),
 	INGENIC_PIN_FUNCTION("sfc", t30_sfc),
 	INGENIC_PIN_FUNCTION("ssi0", t30_ssi0),
+	INGENIC_PIN_FUNCTION("ssi1", t30_ssi1),
 	INGENIC_PIN_FUNCTION("mac", t30_mac),
 	INGENIC_PIN_FUNCTION("pwm0", t30_pwm0),
 	INGENIC_PIN_FUNCTION("pwm1", t30_pwm1),
