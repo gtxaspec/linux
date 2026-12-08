@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/crypto/ingenic,t31-des.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T-series DES/3DES engine
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The DES engine in Ingenic T-series SoCs encrypts and decrypts with DES and
+  3DES in ECB and CBC mode. Data goes through a FIFO register pair, by the
+  CPU or by DMA.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,t21-des
+      - ingenic,t23-des
+      - ingenic,t31-des
+      - ingenic,t32-des
+      - ingenic,t33-des
+      - ingenic,t40-des
+      - ingenic,t41-des
+      - ingenic,a1-des
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  dmas:
+    maxItems: 2
+
+  dma-names:
+    items:
+      - const: tx
+      - const: rx
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+
+    crypto@10061000 {
+        compatible = "ingenic,t31-des";
+        reg = <0x10061000 0x38>;
+
+        clocks = <&cgu T31_CLK_DES>;
+
+        dmas = <&pdma 0x2e 0xffffffff>, <&pdma 0x2f 0xffffffff>;
+        dma-names = "tx", "rx";
+    };
