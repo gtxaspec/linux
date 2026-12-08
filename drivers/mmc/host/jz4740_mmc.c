@@ -379,11 +379,29 @@ dma_unmap:
  */
 #define JZ_MMC_PIO_THRESHOLD	64
 
+/*
+ * The FIFO raises a DMA request per half FIFO, and the DMA engine moves
+ * the largest unit the address and length of a segment allow. A segment
+ * that is not a whole number of half FIFOs gets a smaller unit, which
+ * leaves part of the FIFO below the request level for good.
+ */
+#define JZ_MMC_DMA_BURST_BYTES	(JZ4740_MMC_FIFO_HALF_SIZE * 4)
+
 static bool jz4740_mmc_data_dma(struct jz4740_mmc_host *host,
 				struct mmc_data *data)
 {
-	return host->use_dma &&
-	       data->blksz * data->blocks >= JZ_MMC_PIO_THRESHOLD;
+	struct scatterlist *sg;
+	int i;
+
+	if (!host->use_dma ||
+	    data->blksz * data->blocks < JZ_MMC_PIO_THRESHOLD)
+		return false;
+
+	for_each_sg(data->sg, sg, data->sg_len, i)
+		if ((sg->offset | sg->length) & (JZ_MMC_DMA_BURST_BYTES - 1))
+			return false;
+
+	return true;
 }
 
 static void jz4740_mmc_pre_request(struct mmc_host *mmc,
