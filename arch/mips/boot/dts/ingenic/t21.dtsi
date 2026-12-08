@@ -427,6 +427,16 @@
 		#dma-cells = <2>;
 	};
 
+	hash: crypto@13480000 {
+		compatible = "ingenic,t21-hash", "ingenic,t31-hash";
+		reg = <0x13480000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <22>;
+
+		clocks = <&cgu T21_CLK_HASH>;
+	};
+
 	aic: audio-controller@10020000 {
 		compatible = "ingenic,t21-aic";
 		reg = <0x10020000 0x40>;

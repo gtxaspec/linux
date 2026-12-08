@@ -401,6 +401,16 @@
 		#dma-cells = <2>;
 	};
 
+	hash: crypto@13480000 {
+		compatible = "ingenic,t32-hash", "ingenic,t31-hash";
+		reg = <0x13480000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <22>;
+
+		clocks = <&cgu T32_CLK_HASH>;
+	};
+
 	otg_phy: usb-phy@10060000 {
 		compatible = "ingenic,t32-phy";
 		reg = <0x10060000 0x1000>;
