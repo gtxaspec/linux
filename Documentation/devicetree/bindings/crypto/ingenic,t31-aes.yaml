@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/crypto/ingenic,t31-aes.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T-series AES engine
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The AES engine in Ingenic T-series SoCs encrypts and decrypts in ECB and
+  CBC mode with 128, 192 and 256-bit keys, moving the data by DMA.
+
+properties:
+  compatible:
+    oneOf:
+      - const: ingenic,t31-aes
+      - items:
+          - enum:
+              - ingenic,t21-aes
+              - ingenic,t23-aes
+              - ingenic,t32-aes
+              - ingenic,t33-aes
+              - ingenic,t40-aes
+              - ingenic,t41-aes
+              - ingenic,a1-aes
+          - const: ingenic,t31-aes
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+
+    aes: crypto@13430000 {
+        compatible = "ingenic,t31-aes";
+        reg = <0x13430000 0x100>;
+
+        interrupt-parent = <&intc>;
+        interrupts = <23>;
+
+        clocks = <&cgu T31_CLK_AES>;
+    };
