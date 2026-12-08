@@ -1765,9 +1765,6 @@ static inline void cpu_probe_ingenic(struct cpuinfo_mips *c, unsigned int cpu)
 	c->options &= ~MIPS_CPU_COUNTER;
 	BUG_ON(__builtin_constant_p(cpu_has_counter) && cpu_has_counter);
 
-	/* XBurst has virtually tagged icache */
-	c->icache.flags |= MIPS_CACHE_VTAG;
-
 	imp = c->processor_id & PRID_IMP_MASK;
 	if ((imp & PRID_IMP_XBURST2_MASK) == PRID_IMP_XBURST2)
 		imp = PRID_IMP_XBURST2;
