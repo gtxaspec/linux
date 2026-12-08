@@ -11,9 +11,9 @@ maintainers:
 
 description: |
   The Soft Reset and Bus Control register (SRBC) of the clock and power
-  controller in the Ingenic T21, T23, T30, T31, T32 and T33. Setting a reset bit holds
-  the block (OTG controller, VPU, ISP) in reset; clearing it releases the
-  block. The other bits of the register request bus stops and are not
+  controller in the Ingenic T10, T20, T21, T23, T30, T31, T32 and T33.
+  Setting a reset bit holds the block (OTG controller, VPU, ISP) in reset;
+  clearing it releases the block. The other bits of the register request bus stops and are not
   resets. The reset specifier is the bit number in SRBC, for example 12 for
   the OTG controller.
 
@@ -23,6 +23,8 @@ properties:
       - const: ingenic,t21-reset
       - items:
           - enum:
+              - ingenic,t10-reset
+              - ingenic,t20-reset
               - ingenic,t23-reset
               - ingenic,t30-reset
               - ingenic,t31-reset
