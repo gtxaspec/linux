@@ -6140,6 +6140,11 @@ static int a1_mmc0_1bit_pins[] = { 0x20, 0x21, 0x22, };
 static int a1_mmc0_4bit_pins[] = { 0x23, 0x24, 0x25, };
 static int a1_mmc1_1bit_pins[] = { 0x2c, 0x2d, 0x2e, };
 static int a1_mmc1_4bit_pins[] = { 0x2f, 0x30, 0x31, };
+/* The vendor names the pads of the SSI, not their roles */
+static int a1_ssi0_b_pins[] = { 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, };
+static int a1_ssi0_b_alt_pins[] = { 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, };
+static int a1_ssi1_b_pins[] = { 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, };
+static int a1_ssi1_c_pins[] = { 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, };
 static int a1_sfc0_data_pins[] = { 0x54, 0x55, 0x56, 0x57, };
 static int a1_sfc0_clk_pins[] = { 0x58, };
 static int a1_sfc0_ce_pins[] = { 0x59, };
@@ -6181,6 +6186,10 @@ static const struct group_desc a1_groups[] = {
 	INGENIC_PIN_GROUP("mmc0-4bit", a1_mmc0_4bit, 0),
 	INGENIC_PIN_GROUP("mmc1-1bit", a1_mmc1_1bit, 0),
 	INGENIC_PIN_GROUP("mmc1-4bit", a1_mmc1_4bit, 0),
+	INGENIC_PIN_GROUP("ssi0-b", a1_ssi0_b, 1),
+	INGENIC_PIN_GROUP("ssi0-b-alt", a1_ssi0_b_alt, 0),
+	INGENIC_PIN_GROUP("ssi1-b", a1_ssi1_b, 1),
+	INGENIC_PIN_GROUP("ssi1-c", a1_ssi1_c, 0),
 	INGENIC_PIN_GROUP("sfc0-data", a1_sfc0_data, 0),
 	INGENIC_PIN_GROUP("sfc0-clk", a1_sfc0_clk, 0),
 	INGENIC_PIN_GROUP("sfc0-ce", a1_sfc0_ce, 0),
@@ -6221,6 +6230,10 @@ static const char * const a1_mmc0_groups[] = { "mmc0-1bit", "mmc0-4bit", };
 
 static const char * const a1_mmc1_groups[] = { "mmc1-1bit", "mmc1-4bit", };
 
+static const char * const a1_ssi0_groups[] = { "ssi0-b", "ssi0-b-alt", };
+
+static const char * const a1_ssi1_groups[] = { "ssi1-b", "ssi1-c", };
+
 static const char * const a1_sfc0_groups[] = {
 	"sfc0-data", "sfc0-clk", "sfc0-ce",
 };
@@ -6247,6 +6260,8 @@ static const struct pinfunction a1_functions[] = {
 	INGENIC_PIN_FUNCTION("i2c1", a1_i2c1),
 	INGENIC_PIN_FUNCTION("mmc0", a1_mmc0),
 	INGENIC_PIN_FUNCTION("mmc1", a1_mmc1),
+	INGENIC_PIN_FUNCTION("ssi0", a1_ssi0),
+	INGENIC_PIN_FUNCTION("ssi1", a1_ssi1),
 	INGENIC_PIN_FUNCTION("sfc0", a1_sfc0),
 	INGENIC_PIN_FUNCTION("sfc1", a1_sfc1),
 	INGENIC_PIN_FUNCTION("mac0", a1_mac0),
