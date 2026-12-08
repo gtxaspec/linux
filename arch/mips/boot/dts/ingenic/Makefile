@@ -36,6 +36,7 @@ dtb-$(CONFIG_MACH_T33)		+= thingino-t33.dtb
 dtb-$(CONFIG_MACH_T33)		+= t33-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= thingino-t40.dtb
 dtb-$(CONFIG_MACH_T40)		+= thingino-t40-wyze-cam3pro.dtb
+dtb-$(CONFIG_MACH_T40)		+= thingino-t40-vanhua-s62i.dtb
 dtb-$(CONFIG_MACH_T40)		+= t40-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= t40-wyze-cam3pro-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= t40-wyze-cam3pro-leftmic-asoc.dtb
