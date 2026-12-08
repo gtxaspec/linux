@@ -92,6 +92,16 @@ struct ingenic_cgu_mux_info {
 };
 
 /**
+ * struct ingenic_cgu_div_ratio - a step of a divider ratio table
+ * @above: the ratio applies to rates above this one, in Hz; 0 ends the table
+ * @ratio: the ratio
+ */
+struct ingenic_cgu_div_ratio {
+	unsigned long above;
+	u8 ratio;
+};
+
+/**
  * struct ingenic_cgu_div_info - information about a divider
  * @reg: offset of the divider control register within the CGU
  * @shift: number of bits to left shift the divide value by (ie. the index of
@@ -110,6 +120,12 @@ struct ingenic_cgu_mux_info {
  *             actual divider value
  * @busy_reg: offset of the register holding the busy bit, or 0 if the busy bit
  *            is within reg
+ * @follower_shift: the index of the lowest bit of a second divider within reg
+ *                  that is written with this one, in the same change, as
+ *                  this divider's value times @follower_ratios[].ratio; the
+ *                  entry is the first whose @above is below the new rate.
+ *                  The field has as many bits as this divider.
+ * @follower_ratios: the ratio table, or NULL if there is no second divider
  */
 struct ingenic_cgu_div_info {
 	unsigned reg;
@@ -122,6 +138,8 @@ struct ingenic_cgu_div_info {
 	u8 bypass_mask;
 	const u8 *div_table;
 	unsigned int busy_reg;
+	u8 follower_shift;
+	const struct ingenic_cgu_div_ratio *follower_ratios;
 };
 
 /**

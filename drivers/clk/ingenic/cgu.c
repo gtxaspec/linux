@@ -603,6 +603,21 @@ static inline int ingenic_clk_check_stable(struct ingenic_cgu *cgu,
 				  0, 100 * USEC_PER_MSEC);
 }
 
+static int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
+				    unsigned int div, unsigned long rate)
+{
+	const struct ingenic_cgu_div_ratio *r = clk_info->div.follower_ratios;
+
+	while (r->above && rate <= r->above)
+		r++;
+
+	div *= r->ratio;
+	if (div > (1U << clk_info->div.bits))
+		return -EINVAL;
+
+	return div - 1;
+}
+
 static int
 ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		     unsigned long parent_rate)
@@ -613,7 +628,7 @@ ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	unsigned long rate, flags;
 	unsigned int hw_div, div;
 	u32 reg, mask;
-	int ret = 0;
+	int ret = 0, fdiv;
 
 	if (clk_info->type & CGU_CLK_DIV) {
 		div = ingenic_clk_calc_div(hw, clk_info, parent_rate, req_rate);
@@ -627,13 +642,26 @@ ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		else
 			hw_div = ((div / clk_info->div.div) - 1);
 
+		mask = GENMASK(clk_info->div.bits - 1, 0);
+
+		if (clk_info->div.follower_ratios) {
+			fdiv = ingenic_clk_follower_div(clk_info, hw_div + 1,
+							rate);
+			if (fdiv < 0)
+				return fdiv;
+		}
+
 		spin_lock_irqsave(&cgu->lock, flags);
 		reg = readl(cgu->base + clk_info->div.reg);
 
 		/* update the divide */
-		mask = GENMASK(clk_info->div.bits - 1, 0);
 		reg &= ~(mask << clk_info->div.shift);
 		reg |= hw_div << clk_info->div.shift;
+
+		if (clk_info->div.follower_ratios) {
+			reg &= ~(mask << clk_info->div.follower_shift);
+			reg |= fdiv << clk_info->div.follower_shift;
+		}
 
 		/* clear the stop bit */
 		if (clk_info->div.stop_bit != -1)
