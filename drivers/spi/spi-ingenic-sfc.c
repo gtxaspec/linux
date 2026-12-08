@@ -315,7 +315,7 @@ static int ingenic_sfc_pio_read(struct ingenic_sfc *sfc, u8 *to, unsigned int le
 			return -EIO;
 		}
 
-		if (sr & SR_RECE_REQ) {
+		if (words && sr & SR_RECE_REQ) {
 			n = min_t(unsigned int, words, SFC_THRESHOLD_WORDS);
 			bytes = min(n * 4, len);
 			ingenic_sfc_read_rxfifo(sfc, to, bytes);
