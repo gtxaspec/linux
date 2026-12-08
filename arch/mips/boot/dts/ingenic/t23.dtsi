@@ -290,6 +290,24 @@
 		status = "disabled";
 	};
 
+	ssi0: spi@10043000 {
+		compatible = "ingenic,t23-spi", "ingenic,t31-spi";
+		reg = <0x10043000 0x1c>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <9>;
+
+		clocks = <&cgu T23_CLK_SSI0>;
+
+		dmas = <&pdma 0x17 0xffffffff>, <&pdma 0x16 0xffffffff>;
+		dma-names = "rx", "tx";
+
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		status = "disabled";
+	};
+
 	i2c0: i2c@10050000 {
 		compatible = "ingenic,t23-i2c", "ingenic,x1000-i2c";
 		reg = <0x10050000 0x1000>;
