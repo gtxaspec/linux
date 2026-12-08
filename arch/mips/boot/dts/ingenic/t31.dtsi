@@ -427,6 +427,16 @@
 		clocks = <&cgu T31_CLK_HASH>;
 	};
 
+	aes: crypto@13430000 {
+		compatible = "ingenic,t31-aes";
+		reg = <0x13430000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <23>;
+
+		clocks = <&cgu T31_CLK_AES>;
+	};
+
 	rsa: crypto@134c0000 {
 		compatible = "ingenic,t31-rsa";
 		reg = <0x134c0000 0x100>;
