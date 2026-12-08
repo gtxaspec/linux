@@ -18,6 +18,7 @@ select:
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
+          - ingenic,t20-phy
           - ingenic,t21-phy
           - ingenic,t23-phy
           - ingenic,t30-phy
@@ -43,6 +44,7 @@ properties:
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
+          - ingenic,t20-phy
           - ingenic,t21-phy
           - ingenic,t32-phy
           - ingenic,x1000-phy
@@ -66,7 +68,8 @@ properties:
     maxItems: 1
     description:
       The USB PHY control registers of the CPM (USBPCR, USBRDT, USBVBFIL,
-      USBPCR1); on the T-series, the PHY's own register block instead.
+      USBPCR1); on the T-series, the PHY's own register block instead, except
+      on the T10 and T20 that have only the CPM's.
 
   clocks:
     maxItems: 1
@@ -108,9 +111,20 @@ allOf:
         - resets
         - ingenic,usb-phy-ctrl
     else:
-      properties:
-        resets: false
-        ingenic,usb-phy-ctrl: false
+      if:
+        properties:
+          compatible:
+            contains:
+              const: ingenic,t20-phy
+      then:
+        required:
+          - resets
+        properties:
+          ingenic,usb-phy-ctrl: false
+      else:
+        properties:
+          resets: false
+          ingenic,usb-phy-ctrl: false
 
 additionalProperties: false
 
@@ -123,6 +137,19 @@ examples:
 
       vcc-supply = <&vcc>;
       clocks = <&cgu JZ4770_CLK_OTG_PHY>;
+
+      #phy-cells = <0>;
+    };
+
+  - |
+    #include <dt-bindings/clock/ingenic,t20-cgu.h>
+    usb-phy@3c {
+      compatible = "ingenic,t20-phy";
+      reg = <0x3c 0x10>;
+
+      vcc-supply = <&vcc>;
+      clocks = <&cgu T20_CLK_OTGPHY>;
+      resets = <&srbc 12>;
 
       #phy-cells = <0>;
     };
