@@ -468,6 +468,23 @@ static void jz4740_mmc_reset(struct jz4740_mmc_host *host)
 	} while (status & JZ_MMC_STATUS_IS_RESETTING && --timeout);
 }
 
+static int jz4740_mmc_set_clock_rate(struct jz4740_mmc_host *host, int rate);
+
+/*
+ * Reset the controller out of a data phase that cannot complete. The reset
+ * returns every register to its default, so put back what the driver set up.
+ */
+static void jz4740_mmc_abort_data(struct jz4740_mmc_host *host)
+{
+	if (host->version >= JZ_MMC_JZ4780)
+		writel(0, host->base + JZ_REG_MMC_DMAC);
+
+	jz4740_mmc_reset(host);
+	jz4740_mmc_write_irq_mask(host, host->irq_mask);
+	if (host->mmc->ios.clock)
+		jz4740_mmc_set_clock_rate(host, host->mmc->ios.clock);
+}
+
 static void jz4740_mmc_request_done(struct jz4740_mmc_host *host)
 {
 	struct mmc_request *req;
@@ -800,7 +817,19 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 			 * jz4740_mmc_prepare_dma_data() and
 			 * jz4740_mmc_start_dma_transfer().
 			 */
-			timeout = jz4740_mmc_start_dma_transfer(host, data);
+			int ret = jz4740_mmc_start_dma_transfer(host, data);
+
+			if (ret) {
+				/*
+				 * The controller is armed for a data phase
+				 * nobody will serve, and no interrupt is
+				 * coming: fail the request instead of waiting.
+				 */
+				jz4740_mmc_abort_data(host);
+				data->error = ret;
+				host->state = JZ4740_MMC_STATE_DONE;
+				break;
+			}
 			data->bytes_xfered = data->blocks * data->blksz;
 		} else if (data->flags & MMC_DATA_READ)
 			/* Use PIO if DMA is not enabled.
