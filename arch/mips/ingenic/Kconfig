@@ -176,6 +176,8 @@ config INGENIC_XBURST2_SMP
 	default y
 	select GENERIC_IRQ_MIGRATION if HOTPLUG_CPU
 	select HOTPLUG_CORE_SYNC_DEAD if HOTPLUG_CPU
+	select WEAK_ORDERING
+	select WEAK_REORDERING_BEYOND_LLSC
 	help
 	  Starts the second core of the XBurst2 CPU (A1, T40, T41) through the core
 	  control unit and sends it inter-processor interrupts through the
