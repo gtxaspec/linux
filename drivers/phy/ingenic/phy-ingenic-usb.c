@@ -110,6 +110,8 @@ struct ingenic_soc_info {
 	/* Programs the CPM side of a T-series PHY, returns the USBPCR value */
 	u32 (*usb_phy_setup)(struct regmap *map);
 	const struct phy_ops *ops;
+	/* reg is the CPM USB window, the PHY has no register block of its own */
+	bool cpm_window;
 };
 
 struct ingenic_usb_phy {
@@ -410,6 +412,9 @@ static int t21_usb_phy_init(struct phy *phy)
 		return err;
 	}
 
+	if (priv->soc_info->cpm_window)
+		return 0;
+
 	/* Without these a host does not see a device attach */
 	writel(readl(priv->base + REG_PHY_OTG_SESSION_OFFSET) |
 	       PHY_OTG_SESSION_T21_BIT5,
@@ -428,6 +433,48 @@ static const struct phy_ops t21_usb_phy_ops = {
 	.owner		= THIS_MODULE,
 };
 
+/*
+ * No ID or VBUS pin of a T10 or T20 camera board tells the controller that
+ * it is a device, and in OTG mode the PHY then never reports a valid B
+ * session. The vendor's device-only setup leaves the OTG mode and forces
+ * VBUSVLDEXT and VBUSVLDEXTSEL; the other roles keep the OTG mode.
+ */
+static int t20_usb_phy_set_mode(struct phy *phy, enum phy_mode mode,
+				int submode)
+{
+	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+	u32 mask = USBPCR_USB_MODE | USBPCR_VBUSVLDEXT |
+		   USBPCR_VBUSVLDEXTSEL | USBPCR_OTG_DISABLE;
+
+	switch (mode) {
+	case PHY_MODE_USB_DEVICE:
+		return regmap_update_bits(priv->regmap, REG_USBPCR_OFFSET, mask,
+					  USBPCR_VBUSVLDEXT | USBPCR_VBUSVLDEXTSEL);
+	case PHY_MODE_USB_HOST:
+	case PHY_MODE_USB_OTG:
+		return regmap_update_bits(priv->regmap, REG_USBPCR_OFFSET, mask,
+					  USBPCR_USB_MODE);
+	default:
+		return -EINVAL;
+	}
+}
+
+static const struct phy_ops t20_usb_phy_ops = {
+	.init		= t21_usb_phy_init,
+	.exit		= ingenic_usb_phy_exit,
+	.power_on	= ingenic_usb_phy_power_on,
+	.power_off	= ingenic_usb_phy_power_off,
+	.set_mode	= t20_usb_phy_set_mode,
+	.owner		= THIS_MODULE,
+};
+
+/* The T20 PHY is controlled through the CPM alone */
+static const struct ingenic_soc_info t20_soc_info = {
+	.usb_phy_setup = t21_usb_phy_setup,
+	.ops = &t20_usb_phy_ops,
+	.cpm_window = true,
+};
+
 static const struct ingenic_soc_info t21_soc_info = {
 	.usb_phy_setup = t21_usb_phy_setup,
 	.ops = &t21_usb_phy_ops,
@@ -436,6 +483,13 @@ static const struct ingenic_soc_info t21_soc_info = {
 static const struct ingenic_soc_info t32_soc_info = {
 	.usb_phy_setup = t32_usb_phy_setup,
 	.ops = &t21_usb_phy_ops,
+};
+
+static const struct regmap_config ingenic_usb_phy_regmap_config = {
+	.reg_bits = 32,
+	.val_bits = 32,
+	.reg_stride = 4,
+	.max_register = REG_USBPCR1_OFFSET,
 };
 
 static int ingenic_usb_phy_probe(struct platform_device *pdev)
@@ -474,8 +528,12 @@ static int ingenic_usb_phy_probe(struct platform_device *pdev)
 	}
 
 	if (priv->soc_info->ops) {
-		priv->regmap = syscon_regmap_lookup_by_phandle(dev->of_node,
-							       "ingenic,usb-phy-ctrl");
+		if (priv->soc_info->cpm_window)
+			priv->regmap = devm_regmap_init_mmio(dev, priv->base,
+							     &ingenic_usb_phy_regmap_config);
+		else
+			priv->regmap = syscon_regmap_lookup_by_phandle(dev->of_node,
+								       "ingenic,usb-phy-ctrl");
 		if (IS_ERR(priv->regmap))
 			return dev_err_probe(dev, PTR_ERR(priv->regmap),
 					     "Failed to get USB PHY control registers\n");
@@ -502,6 +560,7 @@ static const struct of_device_id ingenic_usb_phy_of_matches[] = {
 	{ .compatible = "ingenic,jz4770-phy", .data = &jz4770_soc_info },
 	{ .compatible = "ingenic,jz4775-phy", .data = &jz4775_soc_info },
 	{ .compatible = "ingenic,jz4780-phy", .data = &jz4780_soc_info },
+	{ .compatible = "ingenic,t20-phy", .data = &t20_soc_info },
 	{ .compatible = "ingenic,t21-phy", .data = &t21_soc_info },
 	{ .compatible = "ingenic,t32-phy", .data = &t32_soc_info },
 	{ .compatible = "ingenic,x1000-phy", .data = &x1000_soc_info },
