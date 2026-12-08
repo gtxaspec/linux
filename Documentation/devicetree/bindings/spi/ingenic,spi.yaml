@@ -27,6 +27,21 @@ properties:
               - ingenic,jz4760-spi
               - ingenic,jz4770-spi
           - const: ingenic,jz4750-spi
+      - const: ingenic,t31-spi
+      - items:
+          - enum:
+              - ingenic,t10-spi
+              - ingenic,t20-spi
+              - ingenic,t21-spi
+              - ingenic,t23-spi
+              - ingenic,t30-spi
+              - ingenic,t32-spi
+              - ingenic,t32pro-spi
+              - ingenic,t33-spi
+              - ingenic,t40-spi
+              - ingenic,t41-spi
+              - ingenic,a1-spi
+          - const: ingenic,t31-spi
 
   reg:
     maxItems: 1
