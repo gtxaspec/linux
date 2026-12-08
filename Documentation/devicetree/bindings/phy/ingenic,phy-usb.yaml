@@ -18,6 +18,7 @@ select:
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
+          - ingenic,t10-phy
           - ingenic,t20-phy
           - ingenic,t21-phy
           - ingenic,t23-phy
@@ -44,6 +45,7 @@ properties:
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
+          - ingenic,t10-phy
           - ingenic,t20-phy
           - ingenic,t21-phy
           - ingenic,t32-phy
@@ -115,7 +117,9 @@ allOf:
         properties:
           compatible:
             contains:
-              const: ingenic,t20-phy
+              enum:
+                - ingenic,t10-phy
+                - ingenic,t20-phy
       then:
         required:
           - resets
