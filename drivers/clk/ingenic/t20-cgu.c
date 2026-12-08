@@ -26,6 +26,7 @@
 #define CGU_REG_CLKGR1		0x28
 #define CGU_REG_DDRCDR		0x2c
 #define CGU_REG_VPUCDR		0x30
+#define CGU_REG_USBPCR		0x3c
 #define CGU_REG_MACCDR		0x54
 #define CGU_REG_I2SCDR		0x60
 #define CGU_REG_LPCDR		0x64
@@ -55,7 +56,61 @@
 #define I2SCDR_M_BITS		9
 #define I2SCDR_N_BITS		13
 
+/* bits within the OPCR register */
+#define OPCR_SPENDN0		BIT(7)
+
+/* bits within the USBPCR register */
+#define USBPCR_SIDDQ		BIT(21)
+#define USBPCR_OTG_DISABLE	BIT(20)
+
 static struct ingenic_cgu *cgu;
+
+/*
+ * The OTG PHY clock is the PHY's suspend control: SPENDN0 in OPCR takes the
+ * PHY out of suspend, SIDDQ and OTG_DISABLE in USBPCR power it.
+ */
+static int t20_usb_phy_enable(struct clk_hw *hw)
+{
+	void __iomem *reg_opcr = cgu->base + CGU_REG_OPCR;
+	void __iomem *reg_usbpcr = cgu->base + CGU_REG_USBPCR;
+	unsigned long flags;
+
+	spin_lock_irqsave(&cgu->lock, flags);
+	writel(readl(reg_opcr) | OPCR_SPENDN0, reg_opcr);
+	writel(readl(reg_usbpcr) & ~(USBPCR_OTG_DISABLE | USBPCR_SIDDQ),
+	       reg_usbpcr);
+	spin_unlock_irqrestore(&cgu->lock, flags);
+
+	return 0;
+}
+
+static void t20_usb_phy_disable(struct clk_hw *hw)
+{
+	void __iomem *reg_opcr = cgu->base + CGU_REG_OPCR;
+	void __iomem *reg_usbpcr = cgu->base + CGU_REG_USBPCR;
+	unsigned long flags;
+
+	spin_lock_irqsave(&cgu->lock, flags);
+	writel(readl(reg_opcr) & ~OPCR_SPENDN0, reg_opcr);
+	writel(readl(reg_usbpcr) | USBPCR_OTG_DISABLE | USBPCR_SIDDQ,
+	       reg_usbpcr);
+	spin_unlock_irqrestore(&cgu->lock, flags);
+}
+
+static int t20_usb_phy_is_enabled(struct clk_hw *hw)
+{
+	u32 opcr = readl(cgu->base + CGU_REG_OPCR);
+	u32 usbpcr = readl(cgu->base + CGU_REG_USBPCR);
+
+	return (opcr & OPCR_SPENDN0) &&
+	       !(usbpcr & (USBPCR_SIDDQ | USBPCR_OTG_DISABLE));
+}
+
+static const struct clk_ops t20_otg_phy_ops = {
+	.enable		= t20_usb_phy_enable,
+	.disable	= t20_usb_phy_disable,
+	.is_enabled	= t20_usb_phy_is_enabled,
+};
 
 /*
  * The PLLs have two output dividers, OD1 and OD0, whose fields hold the
@@ -427,6 +482,12 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 		.parents = { T20_CLK_EXCLK_DIV512, T20_CLK_RTCLK, -1, -1 },
 		.mux = { CGU_REG_OPCR, 2, 1 },
 		.gate = { CGU_REG_CLKGR0, 29 },
+	},
+
+	[T20_CLK_OTGPHY] = {
+		"otg_phy", CGU_CLK_CUSTOM,
+		.parents = { T20_CLK_EXCLK, -1, -1, -1 },
+		.custom = { &t20_otg_phy_ops },
 	},
 
 	/* I2S fractional divider, M/N from SCLK_A, MPLL or VPLL */
