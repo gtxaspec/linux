@@ -43,6 +43,7 @@ properties:
           - ingenic,x2000-mac
       - items:
           - enum:
+              - ingenic,t20-mac
               - ingenic,t21-mac
               - ingenic,t23-mac
               - ingenic,t30-mac
