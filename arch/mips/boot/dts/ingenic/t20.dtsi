@@ -101,6 +101,11 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		mac_phy_ctrl: mac-phy-ctrl@e8 {
+			compatible = "syscon";
+			reg = <0xe8 0x4>;
+		};
+
 		srbc: reset-controller@c4 {
 			compatible = "ingenic,t20-reset", "ingenic,t21-reset";
 			reg = <0xc4 0x4>;
@@ -589,5 +594,29 @@
 		g-tx-fifo-size = <256 256 256 256 256 256 256 512>;
 
 		status = "disabled";
+	};
+
+	mac: ethernet@134b0000 {
+		compatible = "ingenic,t20-mac", "snps,dwmac";
+		reg = <0x134b0000 0x2000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <55>;
+		interrupt-names = "macirq";
+
+		clocks = <&cgu T20_CLK_GMAC>;
+		clock-names = "stmmaceth";
+
+		mode-reg = <&mac_phy_ctrl>;
+
+		snps,clk-csr = <4>;
+
+		status = "disabled";
+
+		mdio: mdio {
+			compatible = "snps,dwmac-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+		};
 	};
 };
