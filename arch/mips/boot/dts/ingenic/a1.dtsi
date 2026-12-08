@@ -447,6 +447,16 @@
 		#dma-cells = <2>;
 	};
 
+	hash: crypto@13480000 {
+		compatible = "ingenic,a1-hash", "ingenic,t31-hash";
+		reg = <0x13480000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <22>;
+
+		clocks = <&cgu A1_CLK_HASH>;
+	};
+
 	sfc0: spi@13440000 {
 		compatible = "ingenic,a1-sfc", "ingenic,t32-sfc";
 		reg = <0x13440000 0x10000>;

@@ -417,6 +417,16 @@
 		#dma-cells = <2>;
 	};
 
+	hash: crypto@13480000 {
+		compatible = "ingenic,t31-hash";
+		reg = <0x13480000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <22>;
+
+		clocks = <&cgu T31_CLK_HASH>;
+	};
+
 	msc0: mmc@13450000 {
 		compatible = "ingenic,x1000-mmc";
 		reg = <0x13450000 0x1000>;
