@@ -386,6 +386,18 @@ static int ingenic_sfc_pio_write(struct ingenic_sfc *sfc, const u8 *from, unsign
 	}
 }
 
+/*
+ * Stop a transfer that never ended. Left alone the controller stays in it,
+ * and every later operation on the flash times out as well.
+ */
+static void ingenic_sfc_abort(struct ingenic_sfc *sfc)
+{
+	writel(0x1f, sfc->base + SFC_REG_INTC);
+	writel(0x1f, sfc->base + SFC_REG_SCR);
+	writel(TRIG_STOP, sfc->base + SFC_REG_TRIG);
+	writel(TRIG_FLUSH, sfc->base + SFC_REG_TRIG);
+}
+
 static int ingenic_sfc_exec_op_pio(struct ingenic_sfc *sfc, const struct spi_mem_op *op)
 {
 	bool poll_rx = op->data.dir == SPI_MEM_DATA_IN && op->data.nbytes;
@@ -447,12 +459,11 @@ static int ingenic_sfc_exec_op_pio(struct ingenic_sfc *sfc, const struct spi_mem
 
 	ret = wait_for_completion_timeout(&sfc->completion, msecs_to_jiffies(SFC_TRANSFER_TIMEOUT));
 	if (!ret) {
-		writel(0x1f, sfc->base + SFC_REG_INTC);
-		writel(0x1f, sfc->base + SFC_REG_SCR);
 		dev_err(sfc->dev, "SFC PIO timeout: SR=0x%08x GLB=0x%08x CONF=0x%08x\n",
 			readl(sfc->base + SFC_REG_SR),
 			readl(sfc->base + SFC_REG_GLB),
 			readl(sfc->base + SFC_REG_TRAN_CONF(0)));
+		ingenic_sfc_abort(sfc);
 		return -ETIMEDOUT;
 	}
 
@@ -514,69 +525,19 @@ static int ingenic_sfc_exec_op(struct spi_mem *mem, const struct spi_mem_op *op)
 	return ingenic_sfc_exec_op_pio(sfc, op);
 }
 
-static int ingenic_sfc_poll_status(struct spi_mem *mem, const struct spi_mem_op *op,
-			u16 mask, u16 match, unsigned long initial_delay_us,
-			unsigned long polling_delay_us, unsigned long timeout_ms)
-{
-	struct spi_device *spi = mem->spi;
-	struct ingenic_sfc *sfc = spi_controller_get_devdata(spi->controller);
-	int ret, val;
-
-	val = readl(sfc->base + SFC_REG_GLB);
-	u32p_replace_bits(&val, GLB_TRAN_DIR_READ, GLB_TRAN_DIR_MASK);
-	u32p_replace_bits(&val, GLB_OP_MODE_SLAVE, GLB_OP_MODE_MASK);
-	writel(val, sfc->base + SFC_REG_GLB);
-
-	writel(match, sfc->base + SFC_REG_DEV_STA_EXP);
-	writel(mask, sfc->base + SFC_REG_DEV_STA_MSK);
-
-	val = TRAN_CONF_POLL_EN | TRAN_CONF_CMD_EN | op->cmd.opcode;
-
-	if (op->addr.nbytes > 0) {
-		val |= FIELD_PREP(TRAN_CONF_ADDR_WIDTH_MASK, op->addr.nbytes);
-
-		writel(op->addr.val & 0xffffffff, sfc->base + SFC_REG_DEV_ADDR(0));
-		writel(op->addr.val >> 32, sfc->base + SFC_REG_DEV_ADDR_PLUS(0));
-	}
-
-	if (op->dummy.nbytes > 0)
-		val |= FIELD_PREP(TRAN_CONF_DMY_BITS_MASK, op->dummy.nbytes * 8 / op->dummy.buswidth);
-
-	if (op->data.nbytes > 0)
-		val |= TRAN_CONF_DATA_EN;
-
-	writel(val, sfc->base + SFC_REG_TRAN_CONF(0));
-	writel(op->data.nbytes, sfc->base + SFC_REG_TRAN_LEN);
-
-	ingenic_sfc_set_transfer_mode(sfc, op);
-
-	writel(0x1f, sfc->base + SFC_REG_SCR);
-	reinit_completion(&sfc->completion);
-	writel(~INTC_MASK_END, sfc->base + SFC_REG_INTC);
-
-	writel(0, sfc->base + SFC_REG_MEM_ADDR);
-
-	writel(TRIG_START, sfc->base + SFC_REG_TRIG);
-
-	ret = wait_for_completion_timeout(&sfc->completion, msecs_to_jiffies(SFC_TRANSFER_TIMEOUT));
-	if (!ret) {
-		writel(0x1f, sfc->base + SFC_REG_INTC);
-		writel(0x1f, sfc->base + SFC_REG_SCR);
-		dev_err(sfc->dev, "line:%d Timeout for ACK from SFC device\n", __LINE__);
-		return -ETIMEDOUT;
-	}
-
-	writel(SCR_CLR_END, sfc->base + SFC_REG_SCR);
-	writel(TRIG_STOP, sfc->base + SFC_REG_TRIG);
-
-	return 0;
-}
-
 static const struct spi_controller_mem_ops ingenic_sfc_mem_ops = {
 	.adjust_op_size = ingenic_sfc_adjust_op_size,
 	.supports_op = ingenic_sfc_supports_op,
 	.exec_op = ingenic_sfc_exec_op,
-	.poll_status = ingenic_sfc_poll_status,
+	/*
+	 * No ->poll_status: the hardware poll (POLL_EN) is not reliable on
+	 * this SFC. Now and then, polling across the flash's busy->ready
+	 * transition, it stops updating DEV_STA_RT, keeps the busy bit and
+	 * never raises END. The vendor 3.10 driver sleeps tRD/tPP/tBE before
+	 * a hardware poll, and the 4.4 ingenic_sfc_v1 driver polls in
+	 * software. spi-mem falls back to plain status reads with the
+	 * delays spinand asks for.
+	 */
 };
 
 static int ingenic_sfc_setup(struct spi_device *spi)
