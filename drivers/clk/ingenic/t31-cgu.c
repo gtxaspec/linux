@@ -143,6 +143,16 @@ static const s8 t31_pll_od_encoding[7] = {
 	0x1, 0x2, 0x3, 0x4, 0x5, 0x6, 0x7,
 };
 
+/*
+ * The boot loader runs the L2 cache at half the CPU rate. The vendor kernel
+ * goes from a quarter above 800 MHz to a half below 200 MHz; never go below
+ * its smallest ratio, and keep the L2 cache from running faster than it
+ * does at boot.
+ */
+static const struct ingenic_cgu_div_ratio t31_l2_ratios[] = {
+	{ 0, 2 },
+};
+
 static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 
 	/* External clocks */
@@ -248,13 +258,15 @@ static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T31_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR,
+			 .follower_shift = 4,
+			 .follower_ratios = t31_l2_ratios },
 		.gate = { CGU_REG_CLKGR1, 15 },
 	},
 
 	[T31_CLK_L2CACHE] = {
 		"l2cache", CGU_CLK_DIV,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T31_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR },
