@@ -7,6 +7,36 @@
 	#size-cells = <1>;
 	compatible = "ingenic,t33";
 
+	/*
+	 * The boot loader runs the CPU from APLL at 950 MHz (the N and A
+	 * grades; the ZL, VL, ZN and VN ones set other rates) and the CPU
+	 * divider can only go down from there; the L2 cache ratio follows from
+	 * the rate, see the CGU driver.
+	 */
+	cpu_opp: opp-table {
+		compatible = "operating-points-v2";
+
+		opp-237500000 {
+			opp-hz = /bits/ 64 <237500000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-316667000 {
+			opp-hz = /bits/ 64 <316667000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-475000000 {
+			opp-hz = /bits/ 64 <475000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-950000000 {
+			opp-hz = /bits/ 64 <950000000>;
+			clock-latency-ns = <100000>;
+		};
+	};
+
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -17,6 +47,7 @@
 			reg = <0>;
 
 			clocks = <&cgu T32_CLK_CPU>;
+			operating-points-v2 = <&cpu_opp>;
 		};
 	};
 
