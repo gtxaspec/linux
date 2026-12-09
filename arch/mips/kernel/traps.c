@@ -2463,6 +2463,14 @@ void __init trap_init(void)
 	if (cpu_has_fpu && !cpu_has_nofpuex)
 		set_except_vector(EXCCODE_FPE, handle_fpe);
 
+	/*
+	 * XBurst1 signals floating point exceptions (a trapping FP operation,
+	 * or a CTC1 leaving Cause and Enable set in FCSR) with ExcCode 31
+	 * rather than 15.
+	 */
+	if (cpu_has_fpu && current_cpu_type() == CPU_XBURST)
+		set_except_vector(XBURST_EXCCODE_FPE, handle_fpe);
+
 	if (cpu_has_ftlbparex)
 		set_except_vector(MIPS_EXCCODE_TLBPAR, handle_ftlb);
 

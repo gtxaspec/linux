@@ -616,6 +616,7 @@
 
 /* Implementation specific trap codes used by Ingenic XBurst cores */
 #define XBURST_EXCCODE_MFPE	16	/* MXU2 or MXU3 floating point exception */
+#define XBURST_EXCCODE_FPE	31	/* XBurst1 floating point exception */
 
 /*
  * Bits in the coprocessor 0 config register.
