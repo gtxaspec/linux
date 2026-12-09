@@ -109,6 +109,16 @@ static const struct clk_ops t21_otg_phy_ops = {
 };
 
 /*
+ * The boot loader runs the L2 cache at half the CPU rate. The vendor kernel
+ * goes from a quarter above 800 MHz to a half below 200 MHz; never go below
+ * its smallest ratio, and keep the L2 cache from running faster than it
+ * does at boot.
+ */
+static const struct ingenic_cgu_div_ratio t21_l2_ratios[] = {
+	{ 0, 2 },
+};
+
+/*
  * T21 PLL encoding.
  *
  * rate = EXCLK * 2 * (M + 1) / ((N + 1) * 2^OD), M in bits 28:20, N in bits
@@ -248,13 +258,15 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T21_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR,
+			 .follower_shift = 4,
+			 .follower_ratios = t21_l2_ratios },
 		.gate = { CGU_REG_CLKGR1, 15 },
 	},
 
 	[T21_CLK_L2CACHE] = {
 		"l2cache", CGU_CLK_DIV,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T21_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR },
@@ -632,13 +644,15 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T30_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR,
+			 .follower_shift = 4,
+			 .follower_ratios = t21_l2_ratios },
 		.gate = { CGU_REG_CLKGR1, 15 },
 	},
 
 	[T30_CLK_L2CACHE] = {
 		"l2cache", CGU_CLK_DIV,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T30_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR },
