@@ -40,6 +40,7 @@
 #define CGU_REG_MACPTPCDR	0xcc
 #define CGU_REG_MAC1CDR		0xd0
 #define CGU_REG_MAC1TXCDR	0xd4
+#define CGU_REG_CPCSR		0xec
 #define CGU_REG_BT0CDR		0xf8
 #define CGU_REG_PWMCDR		0xfc
 #define CGU_REG_I2S1TCDR	0x100
@@ -152,7 +153,8 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { A1_CLK_CPUMUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, -1, -1 },
+		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR0, 0 },
 	},
 
@@ -160,7 +162,8 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { A1_CLK_CPUMUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, -1, -1 },
+		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 	},
 
 	[A1_CLK_AHB0] = {
@@ -168,7 +171,8 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { -1, A1_CLK_SCLKA, A1_CLK_MPLL, -1 },
 		.mux = { CGU_REG_CPCCR, 26, 2 },
-		.div = { CGU_REG_CPCCR, 8, 1, 4, 21, -1, -1 },
+		.div = { CGU_REG_CPCCR, 8, 1, 4, 21, 1, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR0, 2 },
 	},
 
@@ -183,14 +187,16 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		"ahb2", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { A1_CLK_AHB2_MUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 12, 1, 4, 20, -1, -1 },
+		.div = { CGU_REG_CPCCR, 12, 1, 4, 20, 3, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 	},
 
 	[A1_CLK_PCLK] = {
 		"pclk", CGU_CLK_DIV | CGU_CLK_GATE,
 		.flags = CLK_IS_CRITICAL,
 		.parents = { A1_CLK_AHB2_MUX, -1, -1, -1 },
-		.div = { CGU_REG_CPCCR, 16, 1, 4, 20, -1, -1 },
+		.div = { CGU_REG_CPCCR, 16, 1, 4, 20, 3, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR0, 1 },
 	},
 
@@ -199,7 +205,8 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = A1_PLL_PARENTS,
 		.mux = { CGU_REG_AHB1CDR, 0, 2 },
-		.div = { CGU_REG_AHB1CDR, 4, 1, 4, 8, -1, -1 },
+		.div = { CGU_REG_AHB1CDR, 4, 1, 4, 8, 2, -1,
+			 .busy_reg = CGU_REG_CPCSR },
 		.gate = { CGU_REG_CLKGR0, 19 },
 	},
 
