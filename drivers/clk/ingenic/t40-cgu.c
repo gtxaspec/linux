@@ -206,6 +206,17 @@ static const struct clk_ops t40_otg_phy_ops = {
 	.is_enabled	= t40_otg_phy_is_enabled,
 };
 
+/*
+ * The boot loader leaves the L2 cache at half the CPU rate, 504 MHz at 1008 MHz,
+ * and the vendor kernel never runs it faster than half the CPU rate above
+ * 750 MHz or the CPU rate below. Keep the L2 cache from running faster than
+ * it does at boot.
+ */
+static const struct ingenic_cgu_div_ratio t40_l2_ratios[] = {
+	{ 750000000, 2 },
+	{ 0, 1 },
+};
+
 static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 	[T40_CLK_EXCLK] = {
 		"ext", CGU_CLK_EXT,
@@ -256,13 +267,15 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 		.flags = CLK_IS_CRITICAL,
 		.parents = { T40_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR,
+			 .follower_shift = 4,
+			 .follower_ratios = t40_l2_ratios },
 		.gate = { CGU_REG_CLKGR1, 15 },
 	},
 
 	[T40_CLK_L2CACHE] = {
 		"l2cache", CGU_CLK_DIV,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T40_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR },
