@@ -134,6 +134,17 @@ static void cpu_set_fpu_2008(struct cpuinfo_mips *c)
 			c->options |= MIPS_CPU_NAN_LEGACY;
 		}
 
+		/*
+		 * XBurst1 FCSR has writable NAN2008, ABS2008 and MAC2008 bits
+		 * that reset to 0 (legacy NaN, ABS.fmt/NEG.fmt, unfused
+		 * MADD.fmt). Vendor kernels start every task with MAC2008 set,
+		 * so do the same: fused multiply-add is what their libraries
+		 * and results were made with.
+		 */
+		if (c->cputype == CPU_XBURST &&
+		    !(c->fpu_msk31 & FPU_CSR_MAC2008))
+			c->fpu_csr31 |= FPU_CSR_MAC2008;
+
 		write_c0_status(sr);
 	} else {
 		c->options |= MIPS_CPU_NAN_LEGACY;
@@ -308,6 +319,7 @@ void cpu_set_nofpu_opts(struct cpuinfo_mips *c)
 {
 	c->options &= ~MIPS_CPU_FPU;
 	c->fpu_msk31 = mips_nofpu_msk31;
+	c->fpu_csr31 &= ~FPU_CSR_MAC2008;
 
 	cpu_set_nofpu_2008(c);
 	cpu_set_nan_2008(c);
