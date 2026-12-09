@@ -7,6 +7,35 @@
 	#size-cells = <1>;
 	compatible = "ingenic,t23";
 
+	/*
+	 * The boot loader runs the CPU from APLL at 1188 MHz and the CPU
+	 * divider can only go down from there; the L2 cache ratio follows from
+	 * the rate, see the CGU driver.
+	 */
+	cpu_opp: opp-table {
+		compatible = "operating-points-v2";
+
+		opp-297000000 {
+			opp-hz = /bits/ 64 <297000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-396000000 {
+			opp-hz = /bits/ 64 <396000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-594000000 {
+			opp-hz = /bits/ 64 <594000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-1188000000 {
+			opp-hz = /bits/ 64 <1188000000>;
+			clock-latency-ns = <100000>;
+		};
+	};
+
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -18,6 +47,7 @@
 
 			clocks = <&cgu T23_CLK_CPU>;
 			clock-names = "cpu";
+			operating-points-v2 = <&cpu_opp>;
 		};
 	};
 
