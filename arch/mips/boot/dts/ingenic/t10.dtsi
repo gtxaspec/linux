@@ -8,6 +8,35 @@
 	#size-cells = <1>;
 	compatible = "ingenic,t10";
 
+	/*
+	 * The boot loader runs the CPU from APLL at 712.704 MHz and the CPU
+	 * divider can only go down from there; the L2 cache ratio follows from
+	 * the rate, see the CGU driver.
+	 */
+	cpu_opp: opp-table {
+		compatible = "operating-points-v2";
+
+		opp-178176000 {
+			opp-hz = /bits/ 64 <178176000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-237568000 {
+			opp-hz = /bits/ 64 <237568000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-356352000 {
+			opp-hz = /bits/ 64 <356352000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-712704000 {
+			opp-hz = /bits/ 64 <712704000>;
+			clock-latency-ns = <100000>;
+		};
+	};
+
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -19,6 +48,7 @@
 
 			clocks = <&cgu T20_CLK_CPU>;
 			clock-names = "cpu";
+			operating-points-v2 = <&cpu_opp>;
 		};
 	};
 
