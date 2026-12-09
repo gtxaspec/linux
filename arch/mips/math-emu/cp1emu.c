@@ -1460,6 +1460,19 @@ DEF3OP(msub, dp, ieee754dp_mul, ieee754dp_sub, );
 DEF3OP(nmadd, dp, ieee754dp_mul, ieee754dp_add, ieee754dp_neg);
 DEF3OP(nmsub, dp, ieee754dp_mul, ieee754dp_sub, ieee754dp_neg);
 
+/*
+ * MADD.fmt and friends are fused on MAC2008-only CPUs, and where FCSR.MAC2008
+ * is writable when the task has set it.
+ */
+static inline bool fpux_fused(struct mips_fpu_struct *ctx)
+{
+	if (cpu_has_mac2008_only)
+		return true;
+
+	return !(boot_cpu_data.fpu_msk31 & FPU_CSR_MAC2008) &&
+	       (ctx->fcr31 & FPU_CSR_MAC2008);
+}
+
 static int fpux_emu(struct pt_regs *xcp, struct mips_fpu_struct *ctx,
 	mips_instruction ir, void __user **fault_addr)
 {
@@ -1514,25 +1527,25 @@ static int fpux_emu(struct pt_regs *xcp, struct mips_fpu_struct *ctx,
 			break;
 
 		case madd_s_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754sp_madd;
 			else
 				handler = fpemu_sp_madd;
 			goto scoptop;
 		case msub_s_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754sp_msub;
 			else
 				handler = fpemu_sp_msub;
 			goto scoptop;
 		case nmadd_s_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754sp_nmadd;
 			else
 				handler = fpemu_sp_nmadd;
 			goto scoptop;
 		case nmsub_s_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754sp_nmsub;
 			else
 				handler = fpemu_sp_nmsub;
@@ -1622,25 +1635,25 @@ static int fpux_emu(struct pt_regs *xcp, struct mips_fpu_struct *ctx,
 			break;
 
 		case madd_d_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754dp_madd;
 			else
 				handler = fpemu_dp_madd;
 			goto dcoptop;
 		case msub_d_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754dp_msub;
 			else
 				handler = fpemu_dp_msub;
 			goto dcoptop;
 		case nmadd_d_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754dp_nmadd;
 			else
 				handler = fpemu_dp_nmadd;
 			goto dcoptop;
 		case nmsub_d_op:
-			if (cpu_has_mac2008_only)
+			if (fpux_fused(ctx))
 				handler = ieee754dp_nmsub;
 			else
 			handler = fpemu_dp_nmsub;
