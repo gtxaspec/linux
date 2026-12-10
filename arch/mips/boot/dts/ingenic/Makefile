@@ -41,6 +41,7 @@ dtb-$(CONFIG_MACH_T32)		+= thingino-t32pro.dtb
 dtb-$(CONFIG_MACH_T32)		+= t32pro-asoc.dtb
 dtb-$(CONFIG_MACH_T32)		+= thingino-cw080.dtb
 dtb-$(CONFIG_MACH_T33)		+= thingino-t33.dtb
+dtb-$(CONFIG_MACH_T33)		+= thingino-t33-gc5613.dtb
 dtb-$(CONFIG_MACH_T33)		+= t33-asoc.dtb
 dtb-$(CONFIG_MACH_T40)		+= thingino-t40.dtb
 dtb-$(CONFIG_MACH_T40)		+= thingino-t40-wyze-cam3pro.dtb
