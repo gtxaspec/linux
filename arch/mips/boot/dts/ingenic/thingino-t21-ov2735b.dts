@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T21N with the OV2735B on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t21.dts"
+
+&i2c0 {
+	ov2735b: camera@3c {
+		compatible = "ovti,ov2735b";
+		reg = <0x3c>;
+
+		clocks = <&cgu T21_CLK_CIM>;
+		assigned-clocks = <&cgu T21_CLK_CIM>;
+		assigned-clock-rates = <24000000>;
+
+		/* the MCLK and DVP pads are muxed by the ISP node's pinctrl (vendor ISP module) */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			ov2735b_out: endpoint {
+				bus-type = <5>;
+				bus-width = <10>;
+				hsync-active = <1>;
+				vsync-active = <1>;
+				pclk-sample = <1>;
+			};
+		};
+	};
+};

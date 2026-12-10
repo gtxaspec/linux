@@ -14,6 +14,7 @@ dtb-$(CONFIG_MACH_T20)		+= thingino-t20.dtb
 dtb-$(CONFIG_MACH_T20)		+= thingino-t20-jxf23.dtb
 dtb-$(CONFIG_MACH_T20)		+= t20-wyze-cam2-asoc.dtb
 dtb-$(CONFIG_MACH_T21)		+= thingino-t21.dtb
+dtb-$(CONFIG_MACH_T21)		+= thingino-t21-ov2735b.dtb
 dtb-$(CONFIG_MACH_T21)		+= t21-asoc.dtb
 dtb-$(CONFIG_MACH_T21)		+= t21-spkhigh-asoc.dtb
 dtb-$(CONFIG_MACH_T21)		+= t21-nospk-asoc.dtb
