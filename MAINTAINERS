@@ -25964,6 +25964,13 @@ F:	fs/smb/smbdirect/
 F:	fs/smb/server/transport_rdma.*
 F:	include/linux/smbdirect.h
 
+SMARTSENS SC2336 CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc2336.yaml
+F:	drivers/media/i2c/sc2336.c
+
 SMC91x ETHERNET DRIVER
 M:	Nicolas Pitre <nico@fluxnic.net>
 S:	Odd Fixes
