@@ -180,6 +180,16 @@ config VIDEO_JXF23
 	  To compile this driver as a module, choose M here: the
 	  module will be called jxf23.
 
+config VIDEO_SC4236
+	tristate "SmartSens SC4236 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SmartSens SC4236
+	  3 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called sc4236.
+
 config VIDEO_HI556
 	tristate "Hynix Hi-556 sensor support"
 	help
