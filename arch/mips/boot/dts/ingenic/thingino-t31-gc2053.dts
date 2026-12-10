@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T31 with the GC2053 on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t31.dts"
+
+&i2c0 {
+	gc2053: camera@37 {
+		compatible = "galaxycore,gc2053";
+		reg = <0x37>;
+
+		clocks = <&cgu T31_CLK_CIM>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			gc2053_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <312000000>;
+			};
+		};
+	};
+};
