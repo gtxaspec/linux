@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/i2c/ovti,ov9712.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: OmniVision OV9712 1M Pixel parallel (DVP) sensor
+
+maintainers:
+  - gtxaspec <gtxent@gmail.com>
+
+description:
+  The OV9712 is a 1280x800 raw image sensor with a 10-bit parallel (DVP)
+  output and an I2C control bus. The analogue gain control of the driver is
+  in linear Q10 units, 1024 being a gain of 1.0.
+
+allOf:
+  - $ref: /schemas/media/video-interface-devices.yaml#
+
+properties:
+  compatible:
+    const: ovti,ov9712
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  iovdd-supply:
+    description: Interface power supply.
+
+  avdd-supply:
+    description: Analog power supply.
+
+  dvdd-supply:
+    description: Digital core power supply.
+
+  reset-gpios:
+    description: Reference to the GPIO connected to the RESETB pin, active low.
+    maxItems: 1
+
+  powerdown-gpios:
+    description: Reference to the GPIO connected to the PWDN pin, active high.
+    maxItems: 1
+
+  port:
+    $ref: /schemas/graph.yaml#/$defs/port-base
+    additionalProperties: false
+
+    properties:
+      endpoint:
+        $ref: /schemas/media/video-interfaces.yaml#
+        unevaluatedProperties: false
+
+        properties:
+          bus-type:
+            const: 5
+
+          bus-width:
+            const: 10
+
+        required:
+          - bus-type
+          - bus-width
+
+    required:
+      - endpoint
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - port
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        camera@30 {
+            compatible = "ovti,ov9712";
+            reg = <0x30>;
+
+            clocks = <&ov9712_xclk>;
+
+            reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+            powerdown-gpios = <&gpa 21 GPIO_ACTIVE_HIGH>;
+
+            port {
+                endpoint {
+                    bus-type = <5>;
+                    bus-width = <10>;
+                    hsync-active = <1>;
+                    vsync-active = <1>;
+                    pclk-sample = <1>;
+                    remote-endpoint = <&isp_in>;
+                };
+            };
+        };
+    };
+...

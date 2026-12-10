@@ -150,6 +150,16 @@ config VIDEO_GC5613
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc5613.
 
+config VIDEO_OV9712
+	tristate "OmniVision OV9712 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the OmniVision OV9712
+	  1 Mpixel parallel (DVP) camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called ov9712.
+
 config VIDEO_JXF23
 	tristate "SOI JXF23 sensor support"
 	select V4L2_CCI_I2C
