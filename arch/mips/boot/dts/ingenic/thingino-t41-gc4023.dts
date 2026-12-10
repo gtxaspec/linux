@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T41 with the GC4023 on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include <dt-bindings/gpio/gpio.h>
+#include "thingino-t41.dts"
+
+&i2c0 {
+	gc4023: camera@29 {
+		compatible = "galaxycore,gc4023";
+		reg = <0x29>;
+
+		clocks = <&cgu T41_CLK_CIM>;
+		/* 27 MHz divides the 1080 MHz VPLL the boot loader leaves running */
+		assigned-clocks = <&cgu T41_CLK_CIM>;
+		assigned-clock-parents = <&cgu T41_CLK_VPLL>;
+		assigned-clock-rates = <27000000>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpc 27 GPIO_ACTIVE_LOW>;
+
+		port {
+			gc4023_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <351000000>;
+			};
+		};
+	};
+};
