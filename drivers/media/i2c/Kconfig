@@ -140,6 +140,16 @@ config VIDEO_GC4653
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc4653.
 
+config VIDEO_GC5613
+	tristate "GalaxyCore GC5613 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the GalaxyCore GC5613
+	  5 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called gc5613.
+
 config VIDEO_HI556
 	tristate "Hynix Hi-556 sensor support"
 	help
