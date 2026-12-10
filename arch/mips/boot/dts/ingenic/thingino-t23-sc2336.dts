@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T23N with the SC2336 on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t23.dts"
+
+&i2c0 {
+	sc2336: camera@30 {
+		compatible = "smartsens,sc2336";
+		reg = <0x30>;
+
+		clocks = <&cgu T23_CLK_CIM>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			sc2336_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <202500000>;
+			};
+		};
+	};
+};
