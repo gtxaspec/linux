@@ -19,6 +19,7 @@ dtb-$(CONFIG_MACH_T21)		+= t21-asoc.dtb
 dtb-$(CONFIG_MACH_T21)		+= t21-spkhigh-asoc.dtb
 dtb-$(CONFIG_MACH_T21)		+= t21-nospk-asoc.dtb
 dtb-$(CONFIG_MACH_T23)		+= thingino-t23.dtb
+dtb-$(CONFIG_MACH_T23)		+= thingino-t23-sc2336.dtb
 dtb-$(CONFIG_MACH_T23)		+= t23-galayou-asoc.dtb
 dtb-$(CONFIG_MACH_T23)		+= t23dl-asoc.dtb
 dtb-$(CONFIG_MACH_T23)		+= t23-pa7l-asoc.dtb
