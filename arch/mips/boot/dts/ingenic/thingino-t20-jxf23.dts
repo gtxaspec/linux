@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T20 Wyze Cam v2 with the JXF23 on I2C0 described, for the V4L2
+ * sensor driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t20.dts"
+
+&i2c0 {
+	jxf23: camera@40 {
+		compatible = "soi,jxf23";
+		reg = <0x40>;
+
+		clocks = <&cgu T20_CLK_CIM>;
+		assigned-clocks = <&cgu T20_CLK_CIM>;
+		assigned-clock-rates = <24000000>;
+
+		/* the MCLK and DVP pads are muxed by the ISP node's pinctrl (vendor ISP module) */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			jxf23_out: endpoint {
+				bus-type = <5>;
+				bus-width = <10>;
+				hsync-active = <1>;
+				vsync-active = <1>;
+				pclk-sample = <1>;
+			};
+		};
+	};
+};
