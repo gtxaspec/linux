@@ -150,6 +150,16 @@ config VIDEO_GC5613
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc5613.
 
+config VIDEO_OV2735B
+	tristate "OmniVision OV2735B sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the OmniVision OV2735B
+	  2 Mpixel parallel (DVP) camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called ov2735b.
+
 config VIDEO_OV9712
 	tristate "OmniVision OV9712 sensor support"
 	select V4L2_CCI_I2C
