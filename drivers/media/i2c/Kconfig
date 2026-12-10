@@ -931,6 +931,16 @@ config VIDEO_SC2336
 	  To compile this driver as a module, choose M here: the
 	  module will be called sc2336.
 
+config VIDEO_SC4336P
+	tristate "SmartSens SC4336P sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SmartSens SC4336P
+	  4 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called sc4336p.
+
 config VIDEO_VD55G1
 	tristate "ST VD55G1 sensor support"
 	select V4L2_CCI_I2C
