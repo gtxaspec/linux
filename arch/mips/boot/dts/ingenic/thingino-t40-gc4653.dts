@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T40 with the GC4653 on I2C1 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include <dt-bindings/gpio/gpio.h>
+#include "thingino-t40.dts"
+
+&i2c1 {
+	gc4653: camera@29 {
+		compatible = "galaxycore,gc4653";
+		reg = <0x29>;
+
+		clocks = <&cgu T40_CLK_CIM1>;
+		/* 27 MHz is an integer divide of the 891 MHz EPLL */
+		assigned-clocks = <&cgu T40_CLK_EPLL>, <&cgu T40_CLK_CIM1>;
+		assigned-clock-parents = <0>, <&cgu T40_CLK_EPLL>;
+		assigned-clock-rates = <891000000>, <27000000>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpc 27 GPIO_ACTIVE_LOW>;
+
+		port {
+			gc4653_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <324000000>;
+			};
+		};
+	};
+};
