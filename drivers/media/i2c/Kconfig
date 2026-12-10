@@ -120,6 +120,16 @@ config VIDEO_GC2145
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc2145.
 
+config VIDEO_GC4023
+	tristate "GalaxyCore GC4023 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the GalaxyCore GC4023
+	  4 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called gc4023.
+
 config VIDEO_GC4653
 	tristate "GalaxyCore GC4653 sensor support"
 	select V4L2_CCI_I2C
