@@ -35,6 +35,7 @@ dtb-$(CONFIG_MACH_T31)		+= t31-wyze-cam3-asoc.dtb
 dtb-$(CONFIG_MACH_T31)		+= t31-vanhua-z55-asoc.dtb
 dtb-$(CONFIG_MACH_T32)		+= thingino-t32.dtb
 dtb-$(CONFIG_MACH_T32)		+= thingino-t32-cinnado-d1.dtb
+dtb-$(CONFIG_MACH_T32)		+= thingino-t32-cinnado-d1-sc4336p.dtb
 dtb-$(CONFIG_MACH_T32)		+= t32-cinnado-d1-asoc.dtb
 dtb-$(CONFIG_MACH_T32)		+= thingino-t32pro.dtb
 dtb-$(CONFIG_MACH_T32)		+= t32pro-asoc.dtb
