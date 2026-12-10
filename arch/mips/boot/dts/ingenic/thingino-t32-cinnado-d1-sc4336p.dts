@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino Cinnado D1 (T32LQ) with the SC4336P on I2C0 described, for the
+ * V4L2 sensor driver (and, through the tx-isp shim, for the vendor camera
+ * stack)
+ */
+#include "thingino-t32-cinnado-d1.dts"
+
+&i2c0 {
+	sc4336p: camera@30 {
+		compatible = "smartsens,sc4336p";
+		reg = <0x30>;
+
+		clocks = <&cgu T32_CLK_CIM>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpa 20 GPIO_ACTIVE_LOW>;
+
+		port {
+			sc4336p_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <315000000>;
+			};
+		};
+	};
+};
