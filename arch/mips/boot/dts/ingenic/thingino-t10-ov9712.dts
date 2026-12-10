@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T10L with the OV9712 on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t10.dts"
+
+&i2c0 {
+	ov9712: camera@30 {
+		compatible = "ovti,ov9712";
+		reg = <0x30>;
+
+		clocks = <&cgu T20_CLK_CIM>;
+		assigned-clocks = <&cgu T20_CLK_CIM>;
+		assigned-clock-rates = <24000000>;
+
+		/* the MCLK and DVP pads are muxed by the ISP node's pinctrl (vendor ISP module) */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+		powerdown-gpios = <&gpa 21 GPIO_ACTIVE_HIGH>;
+
+		port {
+			ov9712_out: endpoint {
+				bus-type = <5>;
+				bus-width = <10>;
+				hsync-active = <1>;
+				vsync-active = <1>;
+				pclk-sample = <1>;
+			};
+		};
+	};
+};
