@@ -24,6 +24,7 @@ dtb-$(CONFIG_MACH_T23)		+= t23-pb31l-asoc.dtb
 dtb-$(CONFIG_MACH_T30)		+= thingino-t30.dtb
 dtb-$(CONFIG_MACH_T30)		+= t30-wyze-asoc.dtb
 dtb-$(CONFIG_MACH_T31)		+= thingino-t31.dtb
+dtb-$(CONFIG_MACH_T31)		+= thingino-t31-gc2053.dtb
 dtb-$(CONFIG_MACH_T31)		+= t31-wyze-cam3-asoc.dtb
 dtb-$(CONFIG_MACH_T31)		+= t31-vanhua-z55-asoc.dtb
 dtb-$(CONFIG_MACH_T32)		+= thingino-t32.dtb
