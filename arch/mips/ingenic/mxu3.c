@@ -7,11 +7,18 @@
  * MXU3 instruction; the context is saved when such a task is switched out
  * and restored lazily on its next MXU3 instruction, as for the XBurst1 MXU2.
  * Nothing stays in the registers across a switch, so a task may move
- * between the cores freely.
+ * between the cores freely, as long as each of them has the unit: the T40 has
+ * it on CPU0 only (Config1.C2 clear on CPU1, where every coprocessor 2
+ * instruction raises a CpU exception even with Status.CU2 set). A task that
+ * traps on such a CPU is restricted to the CPUs that have it. CU2 is cleared
+ * whenever a task is switched out, so a task never reaches a CPU without the
+ * unit with CU2 set and the kernel never saves or restores there.
  */
 
 #include <linux/bug.h>
+#include <linux/cpumask.h>
 #include <linux/cpuhotplug.h>
+#include <linux/errno.h>
 #include <linux/context_tracking.h>
 #include <linux/export.h>
 #include <linux/init.h>
@@ -49,6 +56,14 @@
 extern asmlinkage void handle_mxu3_fpe(void);
 
 bool xburst_mxu3_present;
+
+/* CPUs with Config1.C2 set, filled in as they come online */
+static struct cpumask xburst_mxu3_cpus;
+
+static bool mxu3_cpu_has_unit(void)
+{
+	return read_c0_config1() & MIPS_CONF1_C2;
+}
 
 /* cfcmxu $1, mcsr and ctcmxu mcsr, $1: the assembler has no MXU3 */
 static u32 mcsr_read(void)
@@ -129,16 +144,27 @@ asmlinkage void do_mxu3_fpe(struct pt_regs *regs)
 static DEFINE_PER_CPU(struct xburst_mxu3_state, kernel_mxu3_ctx);
 static DEFINE_PER_CPU(unsigned int, kernel_mxu3_status);
 
-void kernel_mxuv3_begin_partial(unsigned int num_regs)
+/*
+ * Returns -ENODEV, with preemption still on and no section open, when the CPU
+ * has no MXU3 (T40 CPU1): the caller must use its scalar fallback and not call
+ * kernel_mxuv3_end().
+ */
+int kernel_mxuv3_begin_partial(unsigned int num_regs)
 {
 	unsigned int status;
 
 	/* One buffer per CPU: a section must not nest in interrupt context */
 	WARN_ON_ONCE(!in_task());
 	preempt_disable();
+	if (!mxu3_cpu_has_unit()) {
+		preempt_enable();
+		return -ENODEV;
+	}
 	status = mxu3_enable();
 	__this_cpu_write(kernel_mxu3_status, status);
 	xburst_mxu3_save(this_cpu_ptr(&kernel_mxu3_ctx));
+
+	return 0;
 }
 EXPORT_SYMBOL_GPL(kernel_mxuv3_begin_partial);
 
@@ -149,6 +175,25 @@ void kernel_mxuv3_end(void)
 	preempt_enable();
 }
 EXPORT_SYMBOL_GPL(kernel_mxuv3_end);
+
+/*
+ * Limit the task to the CPUs that have the unit, before CU2 is given to it.
+ * It is migrated before this returns, if it is not on one. The restriction
+ * stays until user space or a cpuset widens the mask again, in which case the
+ * task traps again on its first MXU3 instruction on a CPU without the unit
+ * and lands here once more.
+ */
+static int xburst_mxu3_restrict_task(void)
+{
+	struct cpumask allowed;
+
+	cpumask_and(&allowed, &current->cpus_mask, &xburst_mxu3_cpus);
+	cpumask_and(&allowed, &allowed, cpu_online_mask);
+	if (cpumask_empty(&allowed))
+		return -ENODEV;
+
+	return set_cpus_allowed_ptr(current, &allowed);
+}
 
 static int xburst_mxu3_cu2_call(struct notifier_block *nfb,
 				unsigned long action, void *data)
@@ -161,6 +206,21 @@ static int xburst_mxu3_cu2_call(struct notifier_block *nfb,
 		return NOTIFY_OK;
 
 	local_irq_save(flags);
+	if (!mxu3_cpu_has_unit()) {
+		local_irq_restore(flags);
+
+		/*
+		 * CU2 stays clear: the instruction runs again once the task
+		 * is on a CPU with the unit, and traps there if it migrated
+		 * elsewhere in the meantime.
+		 */
+		if (xburst_mxu3_restrict_task())
+			force_sig_fault(SIGILL, ILL_COPROC,
+					(void __user *)regs->cp0_epc);
+
+		return NOTIFY_STOP;
+	}
+
 	regs->cp0_status |= ST0_CU2;
 	current->thread.mxu3.used = true;
 	status = mxu3_enable();
@@ -237,9 +297,15 @@ int xburst_mxu3_restore_sigctx(void __user *buf, unsigned int size)
 
 static int xburst_mxu3_cpu_online(unsigned int cpu)
 {
-	if (!(read_c0_config1() & MIPS_CONF1_C2))
-		pr_warn("XBurst MXU3 absent on CPU%u: tasks using it must not run there\n",
-			cpu);
+	if (mxu3_cpu_has_unit()) {
+		cpumask_set_cpu(cpu, &xburst_mxu3_cpus);
+		pr_info("XBurst MXU3 on CPU%u (Config1 %08x)\n", cpu,
+			read_c0_config1());
+	} else {
+		cpumask_clear_cpu(cpu, &xburst_mxu3_cpus);
+		pr_info("XBurst MXU3 absent on CPU%u (Config1 %08x): tasks using it are kept off it\n",
+			cpu, read_c0_config1());
+	}
 
 	return 0;
 }
@@ -262,6 +328,8 @@ static int __init xburst_mxu3_init(void)
 		return 0;
 	}
 
+	/* the boot CPU; the others are added as they come online */
+	cpumask_set_cpu(smp_processor_id(), &xburst_mxu3_cpus);
 	set_except_vector(XBURST_EXCCODE_MFPE, handle_mxu3_fpe);
 	cu2_notifier(xburst_mxu3_cu2_call, 0);
 	xburst_mxu3_present = true;
