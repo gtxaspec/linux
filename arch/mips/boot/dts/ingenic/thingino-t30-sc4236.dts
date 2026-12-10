@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T30 Wyze Video Doorbell with the SC4236 on I2C0 described, for the
+ * V4L2 sensor driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t30.dts"
+
+&i2c0 {
+	sc4236: camera@30 {
+		compatible = "smartsens,sc4236";
+		reg = <0x30>;
+
+		clocks = <&cgu T30_CLK_CIM>;
+		assigned-clocks = <&cgu T30_CLK_CIM>;
+		assigned-clock-rates = <24000000>;
+
+		/* the MCLK pad is muxed by the ISP node's pinctrl (vendor ISP module) */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			sc4236_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <300000000>;
+			};
+		};
+	};
+};
