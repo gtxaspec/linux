@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * thingino T31 with the GC4653 on I2C0 described, for the V4L2 sensor
+ * driver (and, through the tx-isp shim, for the vendor camera stack)
+ */
+#include "thingino-t31.dts"
+
+&i2c0 {
+	gc4653: camera@29 {
+		compatible = "galaxycore,gc4653";
+		reg = <0x29>;
+
+		clocks = <&cgu T31_CLK_CIM>;
+		/* 27 MHz is an integer divide of the 1080 MHz VPLL only */
+		assigned-clocks = <&cgu T31_CLK_VPLL>, <&cgu T31_CLK_CIM>;
+		assigned-clock-parents = <0>, <&cgu T31_CLK_VPLL>;
+		assigned-clock-rates = <1080000000>, <27000000>;
+
+		/* the MCLK pad is muxed by &isp's pinctrl, which the vendor ISP module claims */
+
+		reset-gpios = <&gpa 18 GPIO_ACTIVE_LOW>;
+
+		port {
+			gc4653_out: endpoint {
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <324000000>;
+			};
+		};
+	};
+};
