@@ -25971,6 +25971,13 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc2336.yaml
 F:	drivers/media/i2c/sc2336.c
 
+SMARTSENS SC4336P CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc4336p.yaml
+F:	drivers/media/i2c/sc4336p.c
+
 SMC91x ETHERNET DRIVER
 M:	Nicolas Pitre <nico@fluxnic.net>
 S:	Odd Fixes
