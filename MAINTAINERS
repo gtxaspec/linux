@@ -26100,6 +26100,13 @@ F:	drivers/infiniband/sw/rxe/
 F:	include/uapi/rdma/rdma_user_rxe.h
 F:	tools/testing/selftests/rdma/rxe*
 
+SOI JXF23 CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/soi,jxf23.yaml
+F:	drivers/media/i2c/jxf23.c
+
 SOFTLOGIC 6x10 MPEG CODEC
 M:	Bluecherry Maintainers <maintainers@bluecherrydvr.com>
 M:	Ismael Luceno <ismael@iodev.co.uk>

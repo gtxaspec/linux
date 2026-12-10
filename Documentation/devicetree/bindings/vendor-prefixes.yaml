@@ -1605,6 +1605,8 @@ patternProperties:
     description: Shenzhen SoChip Technology Co., Ltd.
   "^socionext,.*":
     description: Socionext Inc.
+  "^soi,.*":
+    description: SOI
   "^solidrun,.*":
     description: SolidRun
   "^solomon,.*":
