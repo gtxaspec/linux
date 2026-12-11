@@ -368,6 +368,19 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 		.div = { CGU_REG_SSICDR, 0, 1, 8, 28, 27, 26 },
 	},
 
+	/* The SSI input is EXCLK, or the SSI divider output halved */
+	[T21_CLK_SSIPLL_DIV2] = {
+		"ssi_pll_div2", CGU_CLK_FIXDIV,
+		.parents = { T21_CLK_SSIPLL, -1, -1, -1 },
+		.fixdiv = { 2 },
+	},
+
+	[T21_CLK_SSI_SEL] = {
+		"ssi_sel", CGU_CLK_MUX,
+		.parents = { T21_CLK_EXCLK, T21_CLK_SSIPLL_DIV2, -1, -1 },
+		.mux = { CGU_REG_SSICDR, 29, 1 },
+	},
+
 	[T21_CLK_ISP] = {
 		"isp", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T21_CLK_SCLKA, T21_CLK_MPLL,
@@ -409,7 +422,7 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 
 	[T21_CLK_SSI0] = {
 		"ssi0", CGU_CLK_GATE,
-		.parents = { T21_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T21_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 6 },
 	},
 
@@ -463,7 +476,7 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 
 	[T21_CLK_SSI1] = {
 		"ssi1", CGU_CLK_GATE,
-		.parents = { T21_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T21_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 19 },
 	},
 
@@ -754,6 +767,19 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 		.div = { CGU_REG_SSICDR, 0, 1, 8, 28, 27, 26 },
 	},
 
+	/* The SSI input is EXCLK, or the SSI divider output halved */
+	[T30_CLK_SSIPLL_DIV2] = {
+		"ssi_pll_div2", CGU_CLK_FIXDIV,
+		.parents = { T30_CLK_SSIPLL, -1, -1, -1 },
+		.fixdiv = { 2 },
+	},
+
+	[T30_CLK_SSI_SEL] = {
+		"ssi_sel", CGU_CLK_MUX,
+		.parents = { T30_CLK_EXCLK, T30_CLK_SSIPLL_DIV2, -1, -1 },
+		.mux = { CGU_REG_SSICDR, 29, 1 },
+	},
+
 	[T30_CLK_ISP] = {
 		"isp", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T30_CLK_SCLKA, T30_CLK_MPLL,
@@ -795,7 +821,7 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 
 	[T30_CLK_SSI0] = {
 		"ssi0", CGU_CLK_GATE,
-		.parents = { T30_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T30_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 6 },
 	},
 
@@ -849,7 +875,7 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 
 	[T30_CLK_SSI1] = {
 		"ssi1", CGU_CLK_GATE,
-		.parents = { T30_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T30_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 19 },
 	},
 

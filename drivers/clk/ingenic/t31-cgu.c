@@ -360,6 +360,19 @@ static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 		.div = { CGU_REG_SSICDR, 0, 1, 8, 28, 27, 26 },
 	},
 
+	/* The SSI input is EXCLK, or the SSI divider output halved */
+	[T31_CLK_SSIPLL_DIV2] = {
+		"ssi_pll_div2", CGU_CLK_FIXDIV,
+		.parents = { T31_CLK_SSIPLL, -1, -1, -1 },
+		.fixdiv = { 2 },
+	},
+
+	[T31_CLK_SSI_SEL] = {
+		"ssi_sel", CGU_CLK_MUX,
+		.parents = { T31_CLK_EXCLK, T31_CLK_SSIPLL_DIV2, -1, -1 },
+		.mux = { CGU_REG_SSICDR, 29, 1 },
+	},
+
 	[T31_CLK_ISP] = {
 		"isp", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T31_CLK_SCLKA, T31_CLK_MPLL,
@@ -428,7 +441,7 @@ static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 
 	[T31_CLK_SSI0] = {
 		"ssi0", CGU_CLK_GATE,
-		.parents = { T31_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T31_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 6 },
 	},
 
@@ -494,7 +507,7 @@ static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 
 	[T31_CLK_SSI1] = {
 		"ssi1", CGU_CLK_GATE,
-		.parents = { T31_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T31_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 19 },
 	},
 
@@ -828,6 +841,19 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 		.div = { CGU_REG_T23_SSICDR, 0, 1, 8, 28, 27, 26 },
 	},
 
+	/* The SSI input is EXCLK, or the SSI divider output halved */
+	[T23_CLK_SSI_DIV2] = {
+		"ssi_div2", CGU_CLK_FIXDIV,
+		.parents = { T23_CLK_SSI, -1, -1, -1 },
+		.fixdiv = { 2 },
+	},
+
+	[T23_CLK_SSI_SEL] = {
+		"ssi_sel", CGU_CLK_MUX,
+		.parents = { T23_CLK_EXCLK, T23_CLK_SSI_DIV2, -1, -1 },
+		.mux = { CGU_REG_T23_SSICDR, 29, 1 },
+	},
+
 	[T23_CLK_SFCDIV] = {
 		"sfc_div", CGU_CLK_MUX | CGU_CLK_DIV,
 		.parents = { T23_CLK_SCLKA, T23_CLK_MPLL, -1, -1 },
@@ -880,7 +906,7 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 
 	[T23_CLK_SSI0] = {
 		"ssi0", CGU_CLK_GATE,
-		.parents = { T23_CLK_SSI, -1, -1, -1 },
+		.parents = { T23_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 6 },
 	},
 

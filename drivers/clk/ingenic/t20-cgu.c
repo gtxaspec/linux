@@ -313,6 +313,19 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 		.div = { CGU_REG_SSICDR, 0, 1, 8, 29, 28, 27 },
 	},
 
+	/* The SSI input is EXCLK, or the SSI divider output halved */
+	[T20_CLK_SSIPLL_DIV2] = {
+		"ssi_pll_div2", CGU_CLK_FIXDIV,
+		.parents = { T20_CLK_SSIPLL, -1, -1, -1 },
+		.fixdiv = { 2 },
+	},
+
+	[T20_CLK_SSI_SEL] = {
+		"ssi_sel", CGU_CLK_MUX,
+		.parents = { T20_CLK_EXCLK, T20_CLK_SSIPLL_DIV2, -1, -1 },
+		.mux = { CGU_REG_SSICDR, 30, 1 },
+	},
+
 	[T20_CLK_ISP] = {
 		"isp", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T20_CLK_SCLKA, T20_CLK_MPLL,
@@ -361,7 +374,7 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 
 	[T20_CLK_SSI0] = {
 		"ssi0", CGU_CLK_GATE,
-		.parents = { T20_CLK_SSIPLL, -1, -1, -1 },
+		.parents = { T20_CLK_SSI_SEL, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 6 },
 	},
 
