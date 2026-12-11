@@ -26,6 +26,11 @@ properties:
       - const: ingenic,x1830-otg
       - const: ingenic,x2000-otg
       - items:
+          - enum:
+              - ingenic,t10-otg
+              - ingenic,t20-otg
+          - const: ingenic,x1830-otg
+      - items:
           - const: rockchip,rk3066-usb
           - const: snps,dwc2
       - items:
