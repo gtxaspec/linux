@@ -81,6 +81,20 @@ static void dwc2_set_x1600_params(struct dwc2_hsotg *hsotg)
 		!device_property_read_bool(hsotg->dev, "disable-over-current");
 }
 
+static void dwc2_set_ingenic_t_params(struct dwc2_hsotg *hsotg)
+{
+	struct dwc2_core_params *p = &hsotg->params;
+
+	dwc2_set_x1600_params(hsotg);
+
+	/*
+	 * Without descriptor DMA the host needs the SOF interrupt, eight
+	 * thousand a second, for as long as one periodic endpoint exists.
+	 */
+	if (p->host_dma && hsotg->hw_params.dma_desc_enable)
+		p->dma_desc_enable = true;
+}
+
 static void dwc2_set_x2000_params(struct dwc2_hsotg *hsotg)
 {
 	struct dwc2_core_params *p = &hsotg->params;
@@ -308,6 +322,8 @@ const struct of_device_id dwc2_of_match_table[] = {
 	{ .compatible = "hisilicon,hi6220-usb", .data = dwc2_set_his_params },
 	{ .compatible = "ingenic,jz4775-otg", .data = dwc2_set_jz4775_params },
 	{ .compatible = "ingenic,jz4780-otg", .data = dwc2_set_jz4775_params },
+	{ .compatible = "ingenic,t10-otg", .data = dwc2_set_ingenic_t_params },
+	{ .compatible = "ingenic,t20-otg", .data = dwc2_set_ingenic_t_params },
 	{ .compatible = "ingenic,x1000-otg", .data = dwc2_set_jz4775_params },
 	{ .compatible = "ingenic,x1600-otg", .data = dwc2_set_x1600_params },
 	{ .compatible = "ingenic,x1700-otg", .data = dwc2_set_x1600_params },
