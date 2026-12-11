@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0
+obj-$(CONFIG_CRYPTO_DEV_INGENIC_HASH) += ingenic-hash.o
+obj-$(CONFIG_CRYPTO_DEV_INGENIC_COMMON) += ingenic-crypto.o

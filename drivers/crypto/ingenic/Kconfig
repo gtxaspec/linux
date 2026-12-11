@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config CRYPTO_DEV_INGENIC_COMMON
+	tristate
+
+config CRYPTO_DEV_INGENIC_HASH
+	tristate "Ingenic T-series hash engine"
+	depends on MACH_INGENIC || COMPILE_TEST
+	select CRYPTO_DEV_INGENIC_COMMON
+	select CRYPTO_HASH
+	select CRYPTO_LIB_SHA1
+	select CRYPTO_LIB_SHA256
+	select CRYPTO_LIB_SHA512
+	help
+	  Support for the hardware SHA-1, SHA-224, SHA-256, SHA-384 and
+	  SHA-512 engine found in Ingenic T-series SoCs (T21 to T41, A1).
+	  The T31 does without SHA-384 and SHA-512.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called ingenic-hash.
