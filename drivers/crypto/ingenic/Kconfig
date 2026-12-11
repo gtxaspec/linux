@@ -32,3 +32,17 @@ config CRYPTO_DEV_INGENIC_DES
 
 	  To compile this driver as a module, choose M here: the module
 	  will be called ingenic-des.
+
+config CRYPTO_DEV_INGENIC_RSA
+	tristate "Ingenic T-series RSA engine"
+	depends on MACH_INGENIC || COMPILE_TEST
+	select CRYPTO_DEV_INGENIC_COMMON
+	select CRYPTO_RSA
+	select CRYPTO_AKCIPHER
+	help
+	  Support for the hardware RSA engine (1024 and 2048-bit modular
+	  exponentiation) found in Ingenic T-series SoCs. Keys the engine
+	  cannot take are handled by the generic implementation.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called ingenic-rsa.
