@@ -766,7 +766,13 @@ static void dwc2_init_non_isoc_dma_desc(struct dwc2_hsotg *hsotg,
 
 		dev_vdbg(hsotg->dev, "n_desc=%d\n", n_desc);
 		qtd->in_process = 1;
-		if (qh->ep_type == USB_ENDPOINT_XFER_CONTROL)
+		/*
+		 * An IN transfer ends with a short packet, but only the last
+		 * descriptor of the list has IOC and EOL: the core would go
+		 * on with the next QTD's descriptor and the URB would wait for
+		 * the whole list to fill.
+		 */
+		if (qh->ep_type == USB_ENDPOINT_XFER_CONTROL || chan->ep_is_in)
 			break;
 		if (n_desc == MAX_DMA_DESC_NUM_GENERIC)
 			break;
