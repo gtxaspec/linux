@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/crypto/ingenic,t31-rsa.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T-series RSA engine
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The RSA engine in Ingenic T-series SoCs computes modular exponentiations
+  on 1024 and 2048-bit operands, which covers RSA encryption, decryption,
+  signing and verification with keys of up to 2048 bits.
+
+properties:
+  compatible:
+    const: ingenic,t31-rsa
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  assigned-clocks:
+    maxItems: 1
+
+  assigned-clock-parents:
+    maxItems: 1
+
+  assigned-clock-rates:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t31-cgu.h>
+
+    rsa: crypto@134c0000 {
+        compatible = "ingenic,t31-rsa";
+        reg = <0x134c0000 0x100>;
+
+        clocks = <&cgu T31_CLK_RSA>;
+        assigned-clocks = <&cgu T31_CLK_RSA>;
+        assigned-clock-parents = <&cgu T31_CLK_MPLL>;
+        assigned-clock-rates = <400000000>;
+    };
