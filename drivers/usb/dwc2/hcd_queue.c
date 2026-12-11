@@ -1686,7 +1686,8 @@ int dwc2_hcd_qh_add(struct dwc2_hsotg *hsotg, struct dwc2_qh *qh)
 	status = dwc2_schedule_periodic(hsotg, qh);
 	if (status)
 		return status;
-	if (!hsotg->periodic_qh_count) {
+	/* The descriptor DMA engine walks the frame list on its own */
+	if (!hsotg->periodic_qh_count && !hsotg->params.dma_desc_enable) {
 		intr_mask = dwc2_readl(hsotg, GINTMSK);
 		intr_mask |= GINTSTS_SOF;
 		dwc2_writel(hsotg, intr_mask, GINTMSK);
