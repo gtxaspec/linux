@@ -254,4 +254,7 @@
 
 &otg {
 	status = "okay";
+
+	/* The camera boards leave the OTG_VBUS pin unconnected in host mode */
+	disable-over-current;
 };
