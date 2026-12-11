@@ -73,4 +73,6 @@
 
 #define T31_CLK_AHB2_MUX	58
 #define T31_CLK_I2S_MUX		59
+#define T31_CLK_SSIPLL_DIV2	60
+#define T31_CLK_SSI_SEL		61
 #endif /* __DT_BINDINGS_CLOCK_T31_CGU_H__ */

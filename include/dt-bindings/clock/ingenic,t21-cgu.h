@@ -67,4 +67,6 @@
 #define T21_CLK_CE_I2S		52
 
 #define T21_CLK_AHB2_MUX	53
+#define T21_CLK_SSIPLL_DIV2	54
+#define T21_CLK_SSI_SEL		55
 #endif /* __DT_BINDINGS_CLOCK_T21_CGU_H__ */
