@@ -17,3 +17,18 @@ config CRYPTO_DEV_INGENIC_HASH
 
 	  To compile this driver as a module, choose M here: the module
 	  will be called ingenic-hash.
+
+config CRYPTO_DEV_INGENIC_DES
+	tristate "Ingenic T-series DES/3DES engine"
+	depends on MACH_INGENIC || COMPILE_TEST
+	select CRYPTO_DEV_INGENIC_COMMON
+	select CRYPTO_DES
+	select CRYPTO_ECB
+	select CRYPTO_CBC
+	select CRYPTO_SKCIPHER
+	help
+	  Support for the hardware DES and 3DES engine (ecb and cbc) found in
+	  Ingenic T-series SoCs.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called ingenic-des.
