@@ -427,6 +427,16 @@
 		clocks = <&cgu T31_CLK_HASH>;
 	};
 
+	rsa: crypto@134c0000 {
+		compatible = "ingenic,t31-rsa";
+		reg = <0x134c0000 0x100>;
+
+		clocks = <&cgu T31_CLK_RSA>;
+		assigned-clocks = <&cgu T31_CLK_RSA>;
+		assigned-clock-parents = <&cgu T31_CLK_MPLL>;
+		assigned-clock-rates = <400000000>;
+	};
+
 	msc0: mmc@13450000 {
 		compatible = "ingenic,x1000-mmc";
 		reg = <0x13450000 0x1000>;
