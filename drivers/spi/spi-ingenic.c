@@ -55,6 +55,9 @@ struct jz_soc_info {
 	struct reg_field flen_field;
 	bool has_trendian;
 
+	/* 0: the burst follows the word size */
+	unsigned int rx_dma_maxburst;
+
 	unsigned int max_speed_hz;
 	unsigned int max_native_cs;
 };
@@ -146,6 +149,9 @@ spi_ingenic_prepare_dma(struct spi_controller *ctlr, struct dma_chan *chan,
 		cfg.dst_addr_width = DMA_SLAVE_BUSWIDTH_1_BYTE;
 		cfg.src_maxburst = cfg.dst_maxburst = 1;
 	}
+
+	if (dir == DMA_DEV_TO_MEM && priv->soc_info->rx_dma_maxburst)
+		cfg.src_maxburst = priv->soc_info->rx_dma_maxburst;
 
 	ret = dmaengine_slave_config(chan, &cfg);
 	if (ret)
@@ -486,6 +492,16 @@ static const struct jz_soc_info x1000_soc_info = {
 	.max_native_cs = 2,
 };
 
+static const struct jz_soc_info t31_soc_info = {
+	.bits_per_word_mask = SPI_BPW_RANGE_MASK(2, 32),
+	.flen_field = REG_FIELD(REG_SSICR1, 3, 7),
+	.has_trendian = true,
+	.rx_dma_maxburst = 1,
+
+	.max_speed_hz = 50000000,
+	.max_native_cs = 2,
+};
+
 static const struct jz_soc_info x2000_soc_info = {
 	.bits_per_word_mask = SPI_BPW_RANGE_MASK(2, 32),
 	.flen_field = REG_FIELD(REG_SSICR1, 3, 7),
@@ -500,6 +516,7 @@ static const struct of_device_id spi_ingenic_of_match[] = {
 	{ .compatible = "ingenic,jz4775-spi", .data = &jz4780_soc_info },
 	{ .compatible = "ingenic,jz4780-spi", .data = &jz4780_soc_info },
 	{ .compatible = "ingenic,x1000-spi", .data = &x1000_soc_info },
+	{ .compatible = "ingenic,t31-spi", .data = &t31_soc_info },
 	{ .compatible = "ingenic,x2000-spi", .data = &x2000_soc_info },
 	{}
 };
