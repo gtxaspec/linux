@@ -18,6 +18,21 @@ config CRYPTO_DEV_INGENIC_HASH
 	  To compile this driver as a module, choose M here: the module
 	  will be called ingenic-hash.
 
+config CRYPTO_DEV_INGENIC_AES
+	tristate "Ingenic T-series AES engine"
+	depends on MACH_INGENIC || COMPILE_TEST
+	select CRYPTO_DEV_INGENIC_COMMON
+	select CRYPTO_AES
+	select CRYPTO_ECB
+	select CRYPTO_CBC
+	select CRYPTO_SKCIPHER
+	help
+	  Support for the hardware AES engine (ecb(aes) and cbc(aes) with
+	  128, 192 and 256-bit keys) found in Ingenic T-series SoCs.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called ingenic-aes.
+
 config CRYPTO_DEV_INGENIC_DES
 	tristate "Ingenic T-series DES/3DES engine"
 	depends on MACH_INGENIC || COMPILE_TEST
