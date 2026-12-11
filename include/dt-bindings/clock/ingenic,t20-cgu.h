@@ -62,4 +62,6 @@
 
 #define T20_CLK_AHB2_MUX	47
 #define T20_CLK_OTGPHY		48
+#define T20_CLK_SSIPLL_DIV2	49
+#define T20_CLK_SSI_SEL		50
 #endif /* __DT_BINDINGS_CLOCK_T20_CGU_H__ */

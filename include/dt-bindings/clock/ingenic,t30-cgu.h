@@ -71,4 +71,6 @@
 #define T30_CLK_CE_I2S		56
 
 #define T30_CLK_AHB2_MUX	57
+#define T30_CLK_SSIPLL_DIV2	58
+#define T30_CLK_SSI_SEL		59
 #endif /* __DT_BINDINGS_CLOCK_T30_CGU_H__ */
