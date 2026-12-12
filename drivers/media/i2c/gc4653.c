@@ -29,6 +29,8 @@
 
 #define GC4653_REG_CHIP_ID		CCI_REG16(0x03f0)
 #define GC4653_CHIP_ID			0x4653
+#define GC4653_REG_STREAM		CCI_REG8(0x0100)
+#define GC4653_STREAM_OFF		0x08
 #define GC4653_REG_EXPOSURE		CCI_REG16(0x0202)
 #define GC4653_REG_FLIP			CCI_REG8(0x0101)
 #define GC4653_FLIP_HFLIP		BIT(0)
@@ -562,10 +564,12 @@ static int gc4653_disable_streams(struct v4l2_subdev *sd,
 				  u64 streams_mask)
 {
 	struct gc4653 *gc4653 = to_gc4653(sd);
+	int ret;
 
+	ret = cci_write(gc4653->regmap, GC4653_REG_STREAM, GC4653_STREAM_OFF, NULL);
 	pm_runtime_put_autosuspend(gc4653->dev);
 
-	return 0;
+	return ret;
 }
 
 static void gc4653_fill_format(struct v4l2_mbus_framefmt *fmt)
