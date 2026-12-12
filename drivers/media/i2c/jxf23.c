@@ -45,6 +45,8 @@
 #define JXF23_VTS_L_ADDR		0x22
 #define JXF23_VTS_H_ADDR		0x23
 #define JXF23_CHIP_ID			0x0f23
+#define JXF23_REG_MODE			CCI_REG8(0x12)
+#define JXF23_MODE_STANDBY		0x40
 
 #define JXF23_WIDTH			1920
 #define JXF23_HEIGHT			1080
@@ -461,10 +463,12 @@ static int jxf23_disable_streams(struct v4l2_subdev *sd,
 				 u64 streams_mask)
 {
 	struct jxf23 *jxf23 = to_jxf23(sd);
+	int ret;
 
+	ret = cci_write(jxf23->regmap, JXF23_REG_MODE, JXF23_MODE_STANDBY, NULL);
 	pm_runtime_put_autosuspend(jxf23->dev);
 
-	return 0;
+	return ret;
 }
 
 static void jxf23_fill_format(struct v4l2_mbus_framefmt *fmt)
