@@ -36,6 +36,8 @@
 #define OV9712_REG_VTS_L		CCI_REG8(0x3d)
 #define OV9712_REG_VTS_H		CCI_REG8(0x3e)
 #define OV9712_CHIP_ID			0x9711
+#define OV9712_REG_OUTPUT		CCI_REG8(0x09)
+#define OV9712_OUTPUT_OFF		0x10
 
 #define OV9712_WIDTH			1280
 #define OV9712_HEIGHT			800
@@ -477,10 +479,12 @@ static int ov9712_disable_streams(struct v4l2_subdev *sd,
 				  u64 streams_mask)
 {
 	struct ov9712 *ov9712 = to_ov9712(sd);
+	int ret;
 
+	ret = cci_write(ov9712->regmap, OV9712_REG_OUTPUT, OV9712_OUTPUT_OFF, NULL);
 	pm_runtime_put_autosuspend(ov9712->dev);
 
-	return 0;
+	return ret;
 }
 
 static void ov9712_fill_format(struct v4l2_mbus_framefmt *fmt)
