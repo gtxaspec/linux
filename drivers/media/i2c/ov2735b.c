@@ -45,6 +45,10 @@
 #define OV2735B_REG_FLIP		CCI_REG8(0x3f)
 #define OV2735B_FLIP_VFLIP		BIT(1)
 #define OV2735B_CHIP_ID			0x2735
+#define OV2735B_REG_OUTPUT_A		CCI_REG8(0x36)	/* page 0: output on/off */
+#define OV2735B_REG_OUTPUT_B		CCI_REG8(0x37)
+#define OV2735B_OUTPUT_ON		0x00
+#define OV2735B_OUTPUT_OFF		0x01
 
 #define OV2735B_WIDTH			1920
 #define OV2735B_HEIGHT			1080
@@ -443,10 +447,17 @@ static int ov2735b_identify(struct ov2735b *ov2735b)
 	return 0;
 }
 
-/*
- * The vendor driver has no real stream on/off sequence: the sensor outputs
- * from the end of the register table until it is powered off.
- */
+static int ov2735b_set_output(struct ov2735b *ov2735b, u32 val)
+{
+	int ret = 0;
+
+	cci_write(ov2735b->regmap, OV2735B_REG_PAGE, 0, &ret);
+	cci_write(ov2735b->regmap, OV2735B_REG_OUTPUT_A, val, &ret);
+	cci_write(ov2735b->regmap, OV2735B_REG_OUTPUT_B, val, &ret);
+
+	return ret;
+}
+
 static int ov2735b_enable_streams(struct v4l2_subdev *sd,
 				  struct v4l2_subdev_state *state, u32 pad,
 				  u64 streams_mask)
@@ -469,6 +480,10 @@ static int ov2735b_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto err_put;
 
+	ret = ov2735b_set_output(ov2735b, OV2735B_OUTPUT_ON);
+	if (ret)
+		goto err_put;
+
 	ret = __v4l2_ctrl_handler_setup(&ov2735b->ctrls);
 	if (ret)
 		goto err_put;
@@ -486,10 +501,12 @@ static int ov2735b_disable_streams(struct v4l2_subdev *sd,
 				   u64 streams_mask)
 {
 	struct ov2735b *ov2735b = to_ov2735b(sd);
+	int ret;
 
+	ret = ov2735b_set_output(ov2735b, OV2735B_OUTPUT_OFF);
 	pm_runtime_put_autosuspend(ov2735b->dev);
 
-	return 0;
+	return ret;
 }
 
 static void ov2735b_fill_format(struct v4l2_mbus_framefmt *fmt, bool vflip)
