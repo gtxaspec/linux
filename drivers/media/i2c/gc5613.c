@@ -29,6 +29,8 @@
 
 #define GC5613_REG_CHIP_ID		CCI_REG16(0x03f0)
 #define GC5613_CHIP_ID			0x5603
+#define GC5613_REG_STREAM		CCI_REG8(0x0100)
+#define GC5613_STREAM_OFF		0x08
 #define GC5613_REG_EXPOSURE		CCI_REG16(0x0202)
 #define GC5613_REG_VTS			CCI_REG16(0x0340)
 #define GC5613_REG_VTS_SHADOW		CCI_REG16(0x0259)
@@ -613,10 +615,12 @@ static int gc5613_disable_streams(struct v4l2_subdev *sd,
 				  u64 streams_mask)
 {
 	struct gc5613 *gc5613 = to_gc5613(sd);
+	int ret;
 
+	ret = cci_write(gc5613->regmap, GC5613_REG_STREAM, GC5613_STREAM_OFF, NULL);
 	pm_runtime_put_autosuspend(gc5613->dev);
 
-	return 0;
+	return ret;
 }
 
 static void gc5613_fill_format(struct v4l2_mbus_framefmt *fmt)
