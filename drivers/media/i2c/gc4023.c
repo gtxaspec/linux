@@ -29,6 +29,8 @@
 
 #define GC4023_REG_CHIP_ID		CCI_REG16(0x03f0)
 #define GC4023_CHIP_ID			0x4023
+#define GC4023_REG_STREAM		CCI_REG8(0x0100)
+#define GC4023_STREAM_OFF		0x08
 #define GC4023_REG_EXPOSURE		CCI_REG16(0x0202)
 #define GC4023_REG_FLIP			CCI_REG8(0x022c)
 #define GC4023_FLIP_HFLIP		BIT(0)
@@ -604,10 +606,12 @@ static int gc4023_disable_streams(struct v4l2_subdev *sd,
 				  u64 streams_mask)
 {
 	struct gc4023 *gc4023 = to_gc4023(sd);
+	int ret;
 
+	ret = cci_write(gc4023->regmap, GC4023_REG_STREAM, GC4023_STREAM_OFF, NULL);
 	pm_runtime_put_autosuspend(gc4023->dev);
 
-	return 0;
+	return ret;
 }
 
 static void gc4023_fill_format(struct v4l2_mbus_framefmt *fmt)
