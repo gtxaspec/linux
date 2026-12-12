@@ -40,6 +40,13 @@ properties:
     description: Reference to the GPIO connected to the RESETB pin, active low.
     maxItems: 1
 
+  galaxycore,fpn-reduction:
+    type: boolean
+    description:
+      Write the fixed pattern noise registers the XBurst2 vendor register
+      tables carry (0x0277, 0x0276, 0x0059). The XBurst1 tables leave them at
+      their reset values.
+
   powerdown-gpios:
     description: Reference to the GPIO connected to the PWDN pin, active high.
     maxItems: 1

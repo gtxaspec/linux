@@ -21,6 +21,8 @@
 
 		reset-gpios = <&gpc 27 GPIO_ACTIVE_LOW>;
 
+		galaxycore,fpn-reduction;
+
 		port {
 			gc4653_out: endpoint {
 				data-lanes = <1 2>;

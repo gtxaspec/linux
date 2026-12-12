@@ -248,7 +248,14 @@ static const struct cci_reg_sequence gc4653_2560x1440_regs[] = {
 	{ CCI_REG8(0x05be), 0x01 },
 	{ CCI_REG8(0x0317), 0x00 },
 	{ CCI_REG8(0x0a67), 0x00 },
-	/* fixed pattern noise reduction */
+};
+
+/*
+ * Only the XBurst2 vendor tables carry these; the XBurst1 ones leave the
+ * registers at their reset values, and a covered-lens frame on a T31 is
+ * brighter and no quieter with them.
+ */
+static const struct cci_reg_sequence gc4653_fpn_regs[] = {
 	{ CCI_REG8(0x0277), 0x38 },
 	{ CCI_REG8(0x0276), 0xc0 },
 	{ CCI_REG8(0x0059), 0x00 },
@@ -270,6 +277,7 @@ struct gc4653 {
 	struct clk *xclk;
 	struct gpio_desc *reset_gpio;
 	struct gpio_desc *pwdn_gpio;
+	bool fpn_reduction;
 	struct regulator_bulk_data supplies[ARRAY_SIZE(gc4653_supply_names)];
 
 	struct v4l2_ctrl_handler ctrls;
@@ -530,6 +538,13 @@ static int gc4653_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto err_put;
 
+	if (gc4653->fpn_reduction) {
+		ret = cci_multi_reg_write(gc4653->regmap, gc4653_fpn_regs,
+					  ARRAY_SIZE(gc4653_fpn_regs), NULL);
+		if (ret)
+			goto err_put;
+	}
+
 	ret = __v4l2_ctrl_handler_setup(&gc4653->ctrls);
 	if (ret)
 		goto err_put;
@@ -707,6 +722,7 @@ static int gc4653_probe(struct i2c_client *client)
 		return -ENOMEM;
 
 	gc4653->dev = dev;
+	gc4653->fpn_reduction = device_property_read_bool(dev, "galaxycore,fpn-reduction");
 
 	ret = gc4653_check_endpoint(gc4653);
 	if (ret)
