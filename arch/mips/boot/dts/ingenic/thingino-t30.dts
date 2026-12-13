@@ -153,6 +153,27 @@
 	pinctrl-0 = <&pins_mmc1>;
 };
 
+/ {
+	vcc_3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+};
+
+&otg_phy {
+	status = "okay";
+
+	vcc-supply = <&vcc_3v3>;
+};
+
+&otg {
+	status = "okay";
+	disable-over-current;
+};
+
 &i2c0 {
 	status = "okay";
 	clock-frequency = <100000>;
