@@ -508,6 +508,16 @@ config VIDEO_OS02G10
 	  To compile this driver as a module, choose M here: the
 	  module will be called os02g10.
 
+config VIDEO_OS02N10
+	tristate "OmniVision OS02N10 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the OmniVision OS02N10
+	  2 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called os02n10.
+
 config VIDEO_OS05B10
         tristate "OmniVision OS05B10 sensor support"
         select V4L2_CCI_I2C
