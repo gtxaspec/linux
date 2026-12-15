@@ -21,6 +21,7 @@
 #define CGU_REG_EPLL		0x18
 #define CGU_REG_VPLL		0x1c
 #define CGU_REG_CLKGR0		0x30
+#define CGU_REG_OPCR		0x34
 #define CGU_REG_CLKGR1		0x38
 #define CGU_REG_DDRCDR		0x3c
 #define CGU_REG_AHB1CDR		0x84
@@ -633,6 +634,25 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		"gate_aic1", CGU_CLK_GATE,
 		.parents = { A1_CLK_DIV_I2S1T, -1, -1, -1 },
 		.gate = { CGU_REG_CLKGR0, 23 },
+	},
+
+	/* The suspend-not bit of each OTG PHY in OPCR: set, the PHY runs */
+	[A1_CLK_OTGPHY0] = {
+		"otg_phy0", CGU_CLK_GATE,
+		.parents = { A1_CLK_EXCLK, -1, -1, -1 },
+		.gate = { CGU_REG_OPCR, 7, .clear_to_gate = true },
+	},
+
+	[A1_CLK_OTGPHY1] = {
+		"otg_phy1", CGU_CLK_GATE,
+		.parents = { A1_CLK_EXCLK, -1, -1, -1 },
+		.gate = { CGU_REG_OPCR, 6, .clear_to_gate = true },
+	},
+
+	[A1_CLK_OTGPHY2] = {
+		"otg_phy2", CGU_CLK_GATE,
+		.parents = { A1_CLK_EXCLK, -1, -1, -1 },
+		.gate = { CGU_REG_OPCR, 5, .clear_to_gate = true },
 	},
 };
 
