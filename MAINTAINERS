@@ -13181,6 +13181,8 @@ F:	Documentation/devicetree/bindings/media/ingenic,i2d.yaml
 F:	Documentation/devicetree/bindings/misc/ingenic,a1-aip.yaml
 F:	Documentation/devicetree/bindings/misc/ingenic,t32-tnpu.yaml
 F:	Documentation/devicetree/bindings/misc/ingenic,t40-bscaler.yaml
+F:	Documentation/devicetree/bindings/misc/ingenic,t40-drawbox.yaml
+F:	Documentation/devicetree/bindings/misc/ingenic,t40-ipu.yaml
 F:	Documentation/devicetree/bindings/misc/ingenic,t40-nna.yaml
 F:	Documentation/devicetree/bindings/mmc/ingenic,t32-sdhci.yaml
 F:	Documentation/devicetree/bindings/pwm/ingenic,t32-pwm.yaml
