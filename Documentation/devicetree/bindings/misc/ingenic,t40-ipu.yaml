@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/ingenic,t40-ipu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T40 and T41 IPU
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The image processing unit's OSD blender, which libimp draws its picture
+  and cover regions with through /dev/ipu; the out-of-tree driver keeps
+  that interface. Not the LCD-path IPU of the JZ47xx, see ingenic,ipu.yaml.
+  The gate is a child of the AHB0 bus gate, which is critical and always
+  running, so the node needs no AHB0 clock.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,t40-ipu
+      - ingenic,t41-ipu
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: IPU clock gate
+
+  clock-names:
+    items:
+      - const: ipu
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t41-cgu.h>
+
+    ipu@13080000 {
+        compatible = "ingenic,t41-ipu";
+        reg = <0x13080000 0x10000>;
+        interrupts = <6>;
+        clocks = <&cgu T41_CLK_IPU>;
+        clock-names = "ipu";
+    };

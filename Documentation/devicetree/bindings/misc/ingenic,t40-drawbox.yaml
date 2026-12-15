@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/ingenic,t40-drawbox.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T40 and T41 draw-box
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The block that draws bounding boxes into NV12 frames, which libimp uses
+  through /dev/dbox; the out-of-tree driver keeps that interface. The gate
+  is a child of the AHB0 bus gate, which is critical and always running,
+  so the node needs no AHB0 clock.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,t40-drawbox
+      - ingenic,t41-drawbox
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: draw-box clock gate
+
+  clock-names:
+    items:
+      - const: drawbox
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t41-cgu.h>
+
+    drawbox@130d0000 {
+        compatible = "ingenic,t41-drawbox";
+        reg = <0x130d0000 0x10000>;
+        interrupts = <42>;
+        clocks = <&cgu T41_CLK_DRAWBOX>;
+        clock-names = "drawbox";
+    };
