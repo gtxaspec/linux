@@ -19,7 +19,10 @@ properties:
       - const: ingenic,t31-aes
       - items:
           - enum:
+              - ingenic,t10-aes
+              - ingenic,t20-aes
               - ingenic,t21-aes
+              - ingenic,t30-aes
               - ingenic,t23-aes
               - ingenic,t32-aes
               - ingenic,t33-aes
