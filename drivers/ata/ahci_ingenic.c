@@ -9,6 +9,7 @@
  * control register of their own before the generic host comes up.
  */
 
+#include <linux/bitfield.h>
 #include <linux/bits.h>
 #include <linux/delay.h>
 #include <linux/io.h>
@@ -28,6 +29,10 @@
 
 /* CPM soft reset and bus control register */
 #define CPM_SRBC_SATA_SR	BIT(18)
+
+/* SControl: device detection and initialization */
+#define SCTL_DET_MASK		GENMASK(3, 0)
+#define SCTL_DET_COMRESET	1
 
 /* The port PHY control registers, 0x80 apart */
 #define A1_AHCI_P0PHYCR		0x178
@@ -79,20 +84,66 @@ static void ahci_ingenic_phy_tune(void __iomem *phy)
 	writel(PHY_DRV_STRENGTH_VAL, phy + PHY_DRV_STRENGTH);
 }
 
-static void ahci_ingenic_port_up(void __iomem *mmio, unsigned int port)
+static void __iomem *ahci_ingenic_phycr(void __iomem *mmio, unsigned int port)
 {
-	void __iomem *phycr = mmio + A1_AHCI_P0PHYCR + port * A1_AHCI_PHYCR_STRIDE;
+	return mmio + A1_AHCI_P0PHYCR + port * A1_AHCI_PHYCR_STRIDE;
+}
+
+/* Out of reset, power first */
+static void ahci_ingenic_phy_release(void __iomem *phycr)
+{
 	u32 val = readl(phycr);
 
-	/* Host mode at 3 Gbit/s, then the PHY out of reset, power first */
-	val |= PHYCR_HOST_SEL | PHYCR_SPDSEL;
-	writel(val, phycr);
 	udelay(2);
 	val |= PHYCR_POWER_RESET_N;
 	writel(val, phycr);
 	udelay(2);
 	val |= PHYCR_PHY_RESET_N;
 	writel(val, phycr);
+}
+
+static void ahci_ingenic_port_up(void __iomem *mmio, unsigned int port)
+{
+	void __iomem *phycr = ahci_ingenic_phycr(mmio, port);
+
+	/* Host mode at 3 Gbit/s */
+	writel(readl(phycr) | PHYCR_HOST_SEL | PHYCR_SPDSEL, phycr);
+	ahci_ingenic_phy_release(phycr);
+}
+
+/*
+ * A COMRESET sent by the controller never gets an answer from the drive,
+ * and the link stays down. Taking the PHY through a power-down while the
+ * reset is asserted makes the drive start the OOB sequence itself, which
+ * the PHY follows through and the link comes up with the drive's signature.
+ * The vendor kernel does it from libata's hard reset, here SControl tells
+ * when: the PHY goes down with the reset request and comes back when the
+ * request is withdrawn.
+ */
+static int ahci_ingenic_scr_write(struct ata_link *link, unsigned int sc_reg,
+				  u32 val)
+{
+	struct ata_port *ap = link->ap;
+	struct ahci_host_priv *hpriv = ap->host->private_data;
+	void __iomem *phycr;
+	u32 phy;
+	int rc;
+
+	if (sc_reg != SCR_CONTROL || !ata_is_host_link(link))
+		return ahci_ops.scr_write(link, sc_reg, val);
+
+	phycr = ahci_ingenic_phycr(hpriv->mmio, ap->port_no);
+	phy = readl(phycr);
+
+	if (FIELD_GET(SCTL_DET_MASK, val) == SCTL_DET_COMRESET)
+		writel(phy & ~(PHYCR_PHY_RESET_N | PHYCR_POWER_RESET_N), phycr);
+
+	rc = ahci_ops.scr_write(link, sc_reg, val);
+
+	if (FIELD_GET(SCTL_DET_MASK, val) == 0 && !(phy & PHYCR_PHY_RESET_N))
+		ahci_ingenic_phy_release(phycr);
+
+	return rc;
 }
 
 static int ahci_ingenic_phy_init(struct platform_device *pdev,
@@ -123,11 +174,16 @@ static int ahci_ingenic_phy_init(struct platform_device *pdev,
 	return 0;
 }
 
+static struct ata_port_operations ahci_ingenic_ops = {
+	.inherits	= &ahci_platform_ops,
+	.scr_write	= ahci_ingenic_scr_write,
+};
+
 static const struct ata_port_info ahci_ingenic_port_info = {
 	.flags		= AHCI_FLAG_COMMON | ATA_FLAG_NCQ,
 	.pio_mask	= ATA_PIO4,
 	.udma_mask	= ATA_UDMA6,
-	.port_ops	= &ahci_platform_ops,
+	.port_ops	= &ahci_ingenic_ops,
 };
 
 static const struct scsi_host_template ahci_ingenic_sht = {
