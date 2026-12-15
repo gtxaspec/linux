@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/ingenic,i2d.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T-series I2D image rotation unit
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The I2D block rotates, mirrors and flips NV12 and packed frames between
+  two memory buffers. It is driven by an out-of-tree module that exposes
+  /dev/i2d to the vendor media library.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,t32-i2d
+      - ingenic,t33-i2d
+      - ingenic,t40-i2d
+      - ingenic,t41-i2d
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t32-cgu.h>
+
+    i2d@13030000 {
+        compatible = "ingenic,t32-i2d";
+        reg = <0x13030000 0x10000>;
+        interrupt-parent = <&intc>;
+        interrupts = <39>;
+        clocks = <&cgu T32_CLK_I2D>;
+    };
