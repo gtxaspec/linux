@@ -80,11 +80,23 @@
 	};
 
 	ccu: cpu-control@12200000 {
-		compatible = "ingenic,xburst2-ccu";
+		compatible = "ingenic,xburst2-ccu", "syscon";
 		reg = <0x12200000 0x2000>;
 
 		interrupt-parent = <&cpuintc>;
 		interrupts = <3>;
+	};
+
+	riscv: remoteproc@12a00000 {
+		compatible = "ingenic,a1-riscv";
+		reg = <0x12a00000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <2>;
+
+		ingenic,ccu = <&ccu>;
+
+		status = "disabled";
 	};
 
 	exclk: ext {
