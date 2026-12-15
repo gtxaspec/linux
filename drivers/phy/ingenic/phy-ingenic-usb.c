@@ -403,6 +403,24 @@ static u32 t32_usb_phy_setup(struct regmap *map)
 	return reg | USBPCR_USB_MODE;
 }
 
+/*
+ * The A1 has a PHY per OTG port, each controlled through its own CPM window.
+ * The vendor also leaves PORT_RST set once the port is set up.
+ */
+static u32 a1_usb_phy_setup(struct regmap *map)
+{
+	u32 reg;
+
+	regmap_set_bits(map, REG_USBPCR1_OFFSET,
+			USBPCR1_DPPD | USBPCR1_DMPD | USBPCR1_PORT_RST);
+	regmap_clear_bits(map, REG_USBRDT_OFFSET, USBRDT_UTMI_RST);
+
+	regmap_read(map, REG_USBPCR_OFFSET, &reg);
+	u32p_replace_bits(&reg, USBPCR_IDPULLUP_OTG, USBPCR_IDPULLUP_MASK);
+
+	return reg | USBPCR_USB_MODE;
+}
+
 static int t21_usb_phy_init(struct phy *phy)
 {
 	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
@@ -562,6 +580,12 @@ static const struct ingenic_soc_info t21_soc_info = {
 	.ops = &t21_usb_phy_ops,
 };
 
+static const struct ingenic_soc_info a1_soc_info = {
+	.usb_phy_setup = a1_usb_phy_setup,
+	.ops = &t21_usb_phy_ops,
+	.cpm_window = true,
+};
+
 static const struct ingenic_soc_info t32_soc_info = {
 	.usb_phy_setup = t32_usb_phy_setup,
 	.ops = &t21_usb_phy_ops,
@@ -642,6 +666,7 @@ static const struct of_device_id ingenic_usb_phy_of_matches[] = {
 	{ .compatible = "ingenic,jz4770-phy", .data = &jz4770_soc_info },
 	{ .compatible = "ingenic,jz4775-phy", .data = &jz4775_soc_info },
 	{ .compatible = "ingenic,jz4780-phy", .data = &jz4780_soc_info },
+	{ .compatible = "ingenic,a1-phy", .data = &a1_soc_info },
 	{ .compatible = "ingenic,t10-phy", .data = &t10_soc_info },
 	{ .compatible = "ingenic,t20-phy", .data = &t20_soc_info },
 	{ .compatible = "ingenic,t21-phy", .data = &t21_soc_info },
