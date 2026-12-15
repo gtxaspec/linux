@@ -89,5 +89,8 @@
 #define A1_CLK_CE_I2S1R	74
 #define A1_CLK_AIC0	75
 #define A1_CLK_AIC1	76
+#define A1_CLK_OTGPHY0	77
+#define A1_CLK_OTGPHY1	78
+#define A1_CLK_OTGPHY2	79
 
 #endif /* __DT_BINDINGS_CLOCK_A1_CGU_H__ */
