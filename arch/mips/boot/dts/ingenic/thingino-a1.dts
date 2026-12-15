@@ -18,6 +18,15 @@
 		stdout-path = "serial1:115200n8";
 	};
 
+	/* the 3.3 V rail of the USB PHYs */
+	vcc_3v3: regulator-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
 	/* the smallest RAM an A1 comes with; the boot loader's mem= has the real map */
 	memory@0 {
 		device_type = "memory";
@@ -157,6 +166,39 @@
 
 &sata {
 	status = "okay";
+};
+
+&otg_phy0 {
+	status = "okay";
+
+	vcc-supply = <&vcc_3v3>;
+};
+
+&otg_phy1 {
+	status = "okay";
+
+	vcc-supply = <&vcc_3v3>;
+};
+
+&otg_phy2 {
+	status = "okay";
+
+	vcc-supply = <&vcc_3v3>;
+};
+
+&otg0 {
+	status = "okay";
+	disable-over-current;
+};
+
+&otg1 {
+	status = "okay";
+	disable-over-current;
+};
+
+&otg2 {
+	status = "okay";
+	disable-over-current;
 };
 
 &mac0 {
