@@ -53,6 +53,24 @@ void __cpuidle r4k_wait_irqoff(void)
 }
 
 /*
+ * XBurst needs the write buffer drained before it sleeps: a store still
+ * queued when WAIT stops the core (an interrupt unmask or timer programming
+ * written just before idling) can be held back, and the CPU then waits for an
+ * interrupt that stays masked. Interrupts stay off, as WAIT resumes on a
+ * pending one anyway.
+ */
+static void __cpuidle ingenic_wait_irqoff(void)
+{
+	if (!need_resched())
+		__asm__(
+		"	.set	push		\n"
+		"	.set	arch=r4000	\n"
+		"	sync			\n"
+		"	wait			\n"
+		"	.set	pop		\n");
+}
+
+/*
  * The RM7000 variant has to handle erratum 38.	 The workaround is to not
  * have any pending stores when the WAIT instruction is executed.
  */
@@ -156,9 +174,11 @@ void __init check_wait(void)
 	case CPU_CAVIUM_OCTEON_PLUS:
 	case CPU_CAVIUM_OCTEON2:
 	case CPU_CAVIUM_OCTEON3:
-	case CPU_XBURST:
 	case CPU_LOONGSON32:
 		cpu_wait = r4k_wait;
+		break;
+	case CPU_XBURST:
+		cpu_wait = ingenic_wait_irqoff;
 		break;
 	case CPU_LOONGSON64:
 		if ((c->processor_id & (PRID_IMP_MASK | PRID_REV_MASK)) >=
