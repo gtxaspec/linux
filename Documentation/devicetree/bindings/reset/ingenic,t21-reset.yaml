@@ -23,6 +23,7 @@ properties:
       - const: ingenic,t21-reset
       - items:
           - enum:
+              - ingenic,a1-reset
               - ingenic,t10-reset
               - ingenic,t20-reset
               - ingenic,t23-reset
