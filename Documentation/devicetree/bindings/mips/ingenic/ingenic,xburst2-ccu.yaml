@@ -16,9 +16,21 @@ description:
   The kernel starts the secondary cores through the reset registers and sends
   inter-processor interrupts through the mailboxes.
 
+select:
+  properties:
+    compatible:
+      contains:
+        const: ingenic,xburst2-ccu
+  required:
+    - compatible
+
 properties:
   compatible:
-    const: ingenic,xburst2-ccu
+    oneOf:
+      - const: ingenic,xburst2-ccu
+      - items:
+          - const: ingenic,xburst2-ccu
+          - const: syscon
 
   reg:
     maxItems: 1
