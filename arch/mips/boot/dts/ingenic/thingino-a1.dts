@@ -67,6 +67,38 @@
 			status = "disabled";
 		};
 
+		/*
+		 * The RISC-V coprocessor's firmware, virtqueues and rpmsg
+		 * buffers: the top MiB of the smallest RAM, clear of the
+		 * media memory the boot loader places above the kernel's.
+		 * A profile that runs firmware on the coprocessor enables
+		 * these and the &riscv node together.
+		 */
+		riscv_fw: riscv-fw@7f00000 {
+			reg = <0x7f00000 0x10000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vring0: vdev0vring0@7f10000 {
+			reg = <0x7f10000 0x1000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vring1: vdev0vring1@7f11000 {
+			reg = <0x7f11000 0x1000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vbuf: vdev0buffer@7f20000 {
+			compatible = "shared-dma-pool";
+			reg = <0x7f20000 0x10000>;
+			no-map;
+			status = "disabled";
+		};
+
 		/* the decoder MMU's 4 MiB + 4 KiB contiguous page table */
 		vdec_mmu: vdec-mmu@b800000 {
 			reg = <0xb800000 0x402000>;
@@ -251,4 +283,9 @@
 		function = "i2c0";
 		groups = "i2c0-data-b-alt";
 	};
+};
+
+&riscv {
+	memory-region = <&riscv_fw>, <&riscv_vring0>, <&riscv_vring1>,
+			<&riscv_vbuf>;
 };
