@@ -159,6 +159,16 @@
 	status = "okay";
 };
 
+&ipu {
+	/* /dev/ipu (libimp OSD), bound by the out-of-tree ipu module */
+	status = "okay";
+};
+
+&drawbox {
+	/* /dev/dbox (libimp draw-box), bound by the same module */
+	status = "okay";
+};
+
 &aic {
 	status = "okay";
 };

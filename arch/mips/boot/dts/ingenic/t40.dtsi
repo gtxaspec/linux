@@ -681,6 +681,23 @@
 		status = "disabled";
 	};
 
+	/*
+	 * The OSD blender behind the vendor /dev/ipu: libimp draws its
+	 * picture and cover regions with it.
+	 */
+	ipu: ipu@13080000 {
+		compatible = "ingenic,t40-ipu";
+		reg = <0x13080000 0x10000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <6>;
+
+		clocks = <&cgu T40_CLK_IPU>;
+		clock-names = "ipu";
+
+		status = "disabled";
+	};
+
 	bscaler: bscaler@13090000 {
 		compatible = "ingenic,t40-bscaler";
 		reg = <0x13090000 0x100>;
@@ -703,6 +720,20 @@
 		interrupts = <45>;
 
 		clocks = <&cgu T40_CLK_I2D>;
+
+		status = "disabled";
+	};
+
+	/* libimp's draw-box, the vendor /dev/dbox */
+	drawbox: drawbox@130d0000 {
+		compatible = "ingenic,t40-drawbox";
+		reg = <0x130d0000 0x10000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <42>;
+
+		clocks = <&cgu T40_CLK_DRAWBOX>;
+		clock-names = "drawbox";
 
 		status = "disabled";
 	};
