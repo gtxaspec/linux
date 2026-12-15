@@ -133,6 +133,49 @@
 			compatible = "ingenic,a1-srbc", "syscon";
 			reg = <0xf0 0x4>;
 		};
+
+		/* The same register as a reset line per user, for the OTG PHYs */
+		srbc_reset: reset-controller@f0 {
+			compatible = "ingenic,a1-reset", "ingenic,t21-reset";
+			reg = <0xf0 0x4>;
+			#reset-cells = <1>;
+		};
+
+		otg_phy0: usb-phy@50 {
+			compatible = "ingenic,a1-phy";
+			reg = <0x50 0x10>;
+
+			clocks = <&cgu A1_CLK_OTGPHY0>;
+			resets = <&srbc_reset 17>;
+
+			#phy-cells = <0>;
+
+			status = "disabled";
+		};
+
+		otg_phy1: usb-phy@60 {
+			compatible = "ingenic,a1-phy";
+			reg = <0x60 0x10>;
+
+			clocks = <&cgu A1_CLK_OTGPHY1>;
+			resets = <&srbc_reset 12>;
+
+			#phy-cells = <0>;
+
+			status = "disabled";
+		};
+
+		otg_phy2: usb-phy@70 {
+			compatible = "ingenic,a1-phy";
+			reg = <0x70 0x10>;
+
+			clocks = <&cgu A1_CLK_OTGPHY2>;
+			resets = <&srbc_reset 16>;
+
+			#phy-cells = <0>;
+
+			status = "disabled";
+		};
 	};
 
 	ost: timer@12000000 {
@@ -580,6 +623,60 @@
 
 		ports-implemented = <0x3>;
 		ingenic,srbc = <&srbc>;
+
+		status = "disabled";
+	};
+
+	otg0: usb@13600000 {
+		compatible = "ingenic,x1830-otg";
+		reg = <0x13600000 0x40000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <21>;
+
+		clocks = <&cgu A1_CLK_OTG0>;
+		clock-names = "otg";
+
+		phys = <&otg_phy0>;
+		phy-names = "usb2-phy";
+
+		dr_mode = "host";
+
+		status = "disabled";
+	};
+
+	otg1: usb@13640000 {
+		compatible = "ingenic,x1830-otg";
+		reg = <0x13640000 0x40000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <28>;
+
+		clocks = <&cgu A1_CLK_OTG1>;
+		clock-names = "otg";
+
+		phys = <&otg_phy1>;
+		phy-names = "usb2-phy";
+
+		dr_mode = "host";
+
+		status = "disabled";
+	};
+
+	otg2: usb@13680000 {
+		compatible = "ingenic,x1830-otg";
+		reg = <0x13680000 0x40000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <29>;
+
+		clocks = <&cgu A1_CLK_OTG2>;
+		clock-names = "otg";
+
+		phys = <&otg_phy2>;
+		phy-names = "usb2-phy";
+
+		dr_mode = "host";
 
 		status = "disabled";
 	};
