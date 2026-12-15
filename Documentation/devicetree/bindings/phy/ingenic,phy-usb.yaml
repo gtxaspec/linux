@@ -15,6 +15,7 @@ select:
     compatible:
       contains:
         enum:
+          - ingenic,a1-phy
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
@@ -42,6 +43,7 @@ properties:
   compatible:
     oneOf:
       - enum:
+          - ingenic,a1-phy
           - ingenic,jz4770-phy
           - ingenic,jz4775-phy
           - ingenic,jz4780-phy
@@ -71,7 +73,7 @@ properties:
     description:
       The USB PHY control registers of the CPM (USBPCR, USBRDT, USBVBFIL,
       USBPCR1); on the T-series, the PHY's own register block instead, except
-      on the T10 and T20 that have only the CPM's.
+      on the A1, T10 and T20 that have only the CPM's.
 
   clocks:
     maxItems: 1
@@ -118,6 +120,7 @@ allOf:
           compatible:
             contains:
               enum:
+                - ingenic,a1-phy
                 - ingenic,t10-phy
                 - ingenic,t20-phy
       then:
