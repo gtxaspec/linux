@@ -206,7 +206,7 @@
 		clock-names = "rtc", "ext", "pclk", "tcu";
 
 		watchdog: watchdog@0 {
-			compatible = "ingenic,a1-watchdog", "ingenic,jz4780-watchdog";
+			compatible = "ingenic,a1-watchdog", "ingenic,t32-watchdog";
 			reg = <0x0 0x10>;
 
 			clocks = <&tcu TCU_CLK_WDT>;
