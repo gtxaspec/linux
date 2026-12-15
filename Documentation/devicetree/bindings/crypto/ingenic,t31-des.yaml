@@ -17,7 +17,10 @@ description:
 properties:
   compatible:
     enum:
+      - ingenic,t10-des
+      - ingenic,t20-des
       - ingenic,t21-des
+      - ingenic,t30-des
       - ingenic,t23-des
       - ingenic,t31-des
       - ingenic,t32-des
