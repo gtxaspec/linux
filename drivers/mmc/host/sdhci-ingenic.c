@@ -6,7 +6,6 @@
  */
 
 #include <linux/clk.h>
-#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/mmc/host.h>
 #include <linux/module.h>
@@ -33,15 +32,11 @@
  */
 #define SDHCI_INGENIC_EXT_MAX_RATE	400000
 
-#define SDHCI_INGENIC_NO_EXT	BIT(0)
-#define SDHCI_INGENIC_PRIME	BIT(1)
-
 struct sdhci_ingenic {
 	struct clk *clk;
 	struct clk *ext;
 	struct clk *pll;
 	bool no_ext;
-	bool prime;
 	struct pinctrl *pinctrl;
 	struct pinctrl_state *pins_default;
 	struct pinctrl_state *pins_sleep;
@@ -166,36 +161,6 @@ static const struct sdhci_pltfm_data sdhci_ingenic_pdata = {
 		  SDHCI_QUIRK_32BIT_DMA_SIZE,
 };
 
-/*
- * The first host power-up after boot leaves some cards (a 512 GB SDXC on the
- * Wyze Cam v4) busy to ACMD41 for good: the core gives up after its 2 s
- * budget, powers the card down and the retry succeeds in 0.3 s. One host
- * power-up and power-down before the core's first scan avoids the failed
- * attempt. Cycling only the card supply does not.
- */
-static void sdhci_ingenic_prime_card(struct sdhci_host *host)
-{
-	struct mmc_host *mmc = host->mmc;
-	struct mmc_ios ios = {
-		.power_mode = MMC_POWER_UP,
-		.vdd = fls(mmc->ocr_avail) - 1,
-		.bus_width = MMC_BUS_WIDTH_1,
-		.timing = MMC_TIMING_LEGACY,
-		.signal_voltage = MMC_SIGNAL_VOLTAGE_330,
-	};
-
-	sdhci_set_ios(mmc, &ios);
-	msleep(10);
-	ios.power_mode = MMC_POWER_ON;
-	ios.clock = 400000;
-	sdhci_set_ios(mmc, &ios);
-	msleep(10);
-	ios.power_mode = MMC_POWER_OFF;
-	ios.clock = 0;
-	ios.vdd = 0;
-	sdhci_set_ios(mmc, &ios);
-}
-
 static int sdhci_ingenic_probe(struct platform_device *pdev)
 {
 	static const u32 caps = SDHCI_INGENIC_CAPS;
@@ -204,7 +169,6 @@ static int sdhci_ingenic_probe(struct platform_device *pdev)
 	struct sdhci_pltfm_host *pltfm_host;
 	struct sdhci_ingenic *priv;
 	struct sdhci_host *host;
-	unsigned long data;
 	int ret;
 
 	host = sdhci_pltfm_init(pdev, &sdhci_ingenic_pdata, sizeof(*priv));
@@ -234,9 +198,7 @@ static int sdhci_ingenic_probe(struct platform_device *pdev)
 	if (!priv->pll)
 		priv->pll = priv->ext;
 
-	data = (uintptr_t)of_device_get_match_data(dev);
-	priv->no_ext = data & SDHCI_INGENIC_NO_EXT;
-	priv->prime = data & SDHCI_INGENIC_PRIME;
+	priv->no_ext = of_device_get_match_data(dev);
 
 	pltfm_host->clk = priv->clk;
 
@@ -258,25 +220,13 @@ static int sdhci_ingenic_probe(struct platform_device *pdev)
 
 	sdhci_ingenic_park_pads(host, true);
 
-	ret = sdhci_setup_host(host);
-	if (ret)
-		return ret;
-
-	if (priv->prime && !(host->mmc->caps & MMC_CAP_NONREMOVABLE))
-		sdhci_ingenic_prime_card(host);
-
-	ret = __sdhci_add_host(host);
-	if (ret)
-		sdhci_cleanup_host(host);
-
-	return ret;
+	return sdhci_add_host(host);
 }
 
 static const struct of_device_id sdhci_ingenic_of_match[] = {
-	{ .compatible = "ingenic,a1-sdhci", .data = (void *)SDHCI_INGENIC_NO_EXT },
-	{ .compatible = "ingenic,t40-sdhci", .data = (void *)SDHCI_INGENIC_NO_EXT },
-	{ .compatible = "ingenic,t41-sdhci",
-	  .data = (void *)(SDHCI_INGENIC_NO_EXT | SDHCI_INGENIC_PRIME) },
+	{ .compatible = "ingenic,a1-sdhci", .data = (void *)true },
+	{ .compatible = "ingenic,t40-sdhci", .data = (void *)true },
+	{ .compatible = "ingenic,t41-sdhci", .data = (void *)true },
 	{ .compatible = "ingenic,t32-sdhci" },
 	{ /* sentinel */ }
 };
