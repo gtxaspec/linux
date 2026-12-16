@@ -1191,8 +1191,12 @@ static int rproc_alloc_registered_carveouts(struct rproc *rproc)
 			 * are the same.
 			 */
 
-			/* Use va if defined else dma to generate pa */
-			if (entry->va)
+			/*
+			 * Use va if defined else dma to generate pa. The va of
+			 * an ioremapped carveout is not a kernel or vmalloc
+			 * address on every architecture, its dma is the pa.
+			 */
+			if (entry->va && !entry->is_iomem)
 				pa = (u64)rproc_va_to_pa(entry->va);
 			else
 				pa = (u64)entry->dma;
