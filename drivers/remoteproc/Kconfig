@@ -65,6 +65,20 @@ config INGENIC_VPU_RPROC
 	  This can be either built-in or a loadable module.
 	  If unsure say N.
 
+config INGENIC_A1_RPROC
+	tristate "Ingenic A1 RISC-V coprocessor remoteproc support"
+	depends on MACH_A1 || COMPILE_TEST
+	select MFD_SYSCON
+	help
+	  Say y or m here to load and run firmware on the RISC-V coprocessor
+	  of the Ingenic A1 SoC.
+
+	  The core is held in reset until the driver starts it, and talks to
+	  the host through a mailbox and shared memory. This driver can be
+	  built as a module, which will be called ingenic_a1_rproc.
+
+	  If unsure say N.
+
 config MTK_SCP
 	tristate "Mediatek SCP support"
 	depends on ARCH_MEDIATEK || COMPILE_TEST
