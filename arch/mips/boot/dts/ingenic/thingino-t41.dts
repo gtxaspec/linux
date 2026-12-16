@@ -101,8 +101,9 @@
 	broken-cd;
 	no-1-8-v;
 
-	pinctrl-names = "default";
+	pinctrl-names = "default", "sleep";
 	pinctrl-0 = <&pins_mmc0>;
+	pinctrl-1 = <&pins_mmc0_sleep>;
 };
 
 &i2c0 {
@@ -210,6 +211,13 @@
 	pins_mmc0: mmc0 {
 		function = "mmc0";
 		groups = "mmc0-1bit", "mmc0-4bit";
+	};
+
+	/* the card pads as inputs while the card supply is off */
+	pins_mmc0_sleep: mmc0-sleep {
+		pins = "PB0", "PB1", "PB2", "PB3", "PB4", "PB5";
+		input-enable;
+		bias-disable;
 	};
 
 	pins_i2c0: i2c0 {
