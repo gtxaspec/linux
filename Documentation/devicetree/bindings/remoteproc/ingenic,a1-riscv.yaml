@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/remoteproc/ingenic,a1-riscv.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 and T32 RISC-V coprocessor
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The A1 has a small RISC-V (RV32IM) coprocessor next to the XBurst2 cores.
+  It has no memory of its own and runs from system memory. Its control unit
+  holds the reset entry address, a pair of mailbox registers with one
+  interrupt towards each side, a timer and the memory attributes of the
+  address ranges the core may access. The core is held in reset by a bit in
+  the XBurst2 core control unit.
+
+properties:
+  compatible:
+    enum:
+      - ingenic,a1-riscv
+      - ingenic,t32-riscv
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+    description: Raised when the firmware writes the to-host mailbox
+
+  ingenic,ccu:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      The A1's XBurst2 core control unit, a syscon, whose CFCR register
+      (offset 0xfe0) holds the coprocessor reset in bit 31.
+
+  memory-region:
+    minItems: 1
+    maxItems: 8
+    description:
+      Reserved memory regions of the coprocessor, with no-map. The first one
+      takes the firmware image and the core starts in it. The other regions
+      are for the data the host and the firmware share. A region named like
+      a carveout of the firmware's resource table is used for it; the
+      virtqueues and buffers of a vdev are the regions named vdev0vring0,
+      vdev0vring1 and vdev0buffer, the buffer one with compatible
+      shared-dma-pool.
+
+  memory-region-names:
+    minItems: 1
+    maxItems: 8
+    description:
+      Optional names of the regions, one per memory-region entry. A region
+      named rsc-table holds the resource table of a firmware the boot loader
+      has started, for the driver to attach to.
+
+  firmware-name:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - memory-region
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: ingenic,a1-riscv
+    then:
+      required:
+        - ingenic,ccu
+    else:
+      properties:
+        ingenic,ccu: false
+
+additionalProperties: false
+
+examples:
+  - |
+    reserved-memory {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+
+        riscv_shared: riscv-shared@e400000 {
+            reg = <0xe400000 0x10000>;
+            no-map;
+        };
+
+        riscv_fw: riscv-fw@ea00000 {
+            reg = <0xea00000 0x10000>;
+            no-map;
+        };
+
+        vring0: vdev0vring0@e500000 {
+            reg = <0xe500000 0x1000>;
+            no-map;
+        };
+
+        vring1: vdev0vring1@e501000 {
+            reg = <0xe501000 0x1000>;
+            no-map;
+        };
+
+        vbuf: vdev0buffer@e510000 {
+            compatible = "shared-dma-pool";
+            reg = <0xe510000 0x10000>;
+            no-map;
+        };
+    };
+
+    ccu: syscon@12200000 {
+        compatible = "ingenic,xburst2-ccu", "syscon";
+        reg = <0x12200000 0x2000>;
+        interrupts = <3>;
+    };
+
+    remoteproc@12a00000 {
+        compatible = "ingenic,a1-riscv";
+        reg = <0x12a00000 0x100>;
+        interrupts = <2>;
+        ingenic,ccu = <&ccu>;
+        memory-region = <&riscv_fw>, <&riscv_shared>, <&vring0>, <&vring1>,
+                        <&vbuf>;
+        firmware-name = "a1-riscv.bin";
+    };
+
+  - |
+    reserved-memory {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+
+        riscv_rsc: riscv-rsc@12210100 {
+            reg = <0x12210100 0x300>;
+            no-map;
+        };
+
+        riscv_sram: riscv-fw@12210400 {
+            reg = <0x12210400 0xfc00>;
+            no-map;
+        };
+    };
+
+    remoteproc@12220000 {
+        compatible = "ingenic,t32-riscv";
+        reg = <0x12220000 0x100>;
+        interrupts = <4>;
+        memory-region = <&riscv_sram>, <&riscv_rsc>;
+        memory-region-names = "firmware", "rsc-table";
+    };
