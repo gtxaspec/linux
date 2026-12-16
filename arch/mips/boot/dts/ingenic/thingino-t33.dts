@@ -66,7 +66,42 @@
 			no-map;
 			status = "disabled";
 		};
+
+		/*
+		 * The RISC-V coprocessor's firmware, virtqueues and rpmsg
+		 * buffers. A profile that runs firmware on the coprocessor
+		 * enables these and the &riscv node together.
+		 */
+		riscv_fw: riscv-fw@1f00000 {
+			reg = <0x1f00000 0x10000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vring0: vdev0vring0@1f10000 {
+			reg = <0x1f10000 0x1000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vring1: vdev0vring1@1f11000 {
+			reg = <0x1f11000 0x1000>;
+			no-map;
+			status = "disabled";
+		};
+
+		riscv_vbuf: vdev0buffer@1f20000 {
+			compatible = "shared-dma-pool";
+			reg = <0x1f20000 0x10000>;
+			no-map;
+			status = "disabled";
+		};
 	};
+};
+
+&riscv {
+	memory-region = <&riscv_fw>, <&riscv_vring0>, <&riscv_vring1>,
+			<&riscv_vbuf>;
 };
 
 &exclk {
