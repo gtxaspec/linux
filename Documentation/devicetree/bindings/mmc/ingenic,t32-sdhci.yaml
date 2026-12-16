@@ -49,6 +49,17 @@ properties:
       - const: mmc
       - const: ext
 
+  pinctrl-names:
+    description:
+      The optional "sleep" state parks the card pads while the card supply is
+      off, so that the host's pad drivers do not back-power the card through
+      its I/O pins. The driver selects it before the supply is cut and
+      "default" once it is on again.
+    minItems: 1
+    items:
+      - const: default
+      - const: sleep
+
 required:
   - compatible
   - reg
