@@ -320,7 +320,10 @@ static const struct ing_des_soc ing_des_slow = { .prio_des = 50 };
 
 static const struct of_device_id ing_des_of_match[] = {
 	{ .compatible = "ingenic,t31-des", .data = &ing_des_hw },
+	{ .compatible = "ingenic,t10-des", .data = &ing_des_hw },
+	{ .compatible = "ingenic,t20-des", .data = &ing_des_hw },
 	{ .compatible = "ingenic,t21-des", .data = &ing_des_hw },
+	{ .compatible = "ingenic,t30-des", .data = &ing_des_hw },
 	{ .compatible = "ingenic,t23-des", .data = &ing_des_hw },
 	{ .compatible = "ingenic,t32-des", .data = &ing_des_hw },
 	{ .compatible = "ingenic,t33-des", .data = &ing_des_hw },
