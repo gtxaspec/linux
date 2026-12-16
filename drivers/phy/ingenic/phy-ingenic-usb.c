@@ -544,6 +544,51 @@ static int t20_usb_phy_set_mode(struct phy *phy, enum phy_mode mode,
 	}
 }
 
+/*
+ * The T32 and T33 boards have no ID or VBUS pin wired to the controller
+ * either. Device only, as the vendor driver sets the PHY up: the OTG
+ * mode off, VBUS valid forced in both registers.
+ */
+static int t32_usb_phy_set_mode(struct phy *phy, enum phy_mode mode,
+				int submode)
+{
+	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+	u32 mask = USBPCR_USB_MODE | USBPCR_VBUSVLDEXT |
+		   USBPCR_VBUSVLDEXTSEL | USBPCR_OTG_DISABLE;
+	int err;
+
+	switch (mode) {
+	case PHY_MODE_USB_DEVICE:
+		err = regmap_update_bits(priv->regmap, REG_USBPCR_OFFSET, mask,
+					 USBPCR_VBUSVLDEXT |
+					 USBPCR_VBUSVLDEXTSEL |
+					 USBPCR_OTG_DISABLE);
+		if (err)
+			return err;
+		return regmap_set_bits(priv->regmap, REG_USBPCR1_OFFSET,
+				       USBPCR1_BVLD_REG);
+	case PHY_MODE_USB_HOST:
+	case PHY_MODE_USB_OTG:
+		err = regmap_update_bits(priv->regmap, REG_USBPCR_OFFSET, mask,
+					 USBPCR_USB_MODE);
+		if (err)
+			return err;
+		return regmap_clear_bits(priv->regmap, REG_USBPCR1_OFFSET,
+					 USBPCR1_BVLD_REG);
+	default:
+		return -EINVAL;
+	}
+}
+
+static const struct phy_ops t32_usb_phy_ops = {
+	.init		= t21_usb_phy_init,
+	.exit		= ingenic_usb_phy_exit,
+	.power_on	= ingenic_usb_phy_power_on,
+	.power_off	= ingenic_usb_phy_power_off,
+	.set_mode	= t32_usb_phy_set_mode,
+	.owner		= THIS_MODULE,
+};
+
 static const struct phy_ops t20_usb_phy_ops = {
 	.init		= t21_usb_phy_init,
 	.exit		= ingenic_usb_phy_exit,
@@ -588,7 +633,7 @@ static const struct ingenic_soc_info a1_soc_info = {
 
 static const struct ingenic_soc_info t32_soc_info = {
 	.usb_phy_setup = t32_usb_phy_setup,
-	.ops = &t21_usb_phy_ops,
+	.ops = &t32_usb_phy_ops,
 };
 
 static const struct regmap_config ingenic_usb_phy_regmap_config = {
