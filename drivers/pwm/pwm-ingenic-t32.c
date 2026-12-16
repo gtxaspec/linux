@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Ingenic T32, T33 and T41 PWM controller
+ * Ingenic T32, T33, T41 and A1 PWM controller
  *
  * Copyright (C) 2026 Alfonso Gamboa <gtxent@gmail.com>
  *
  * The dedicated PWM block, apart from the TCU: four channels on the T32 and
- * T33, eight on the T41. A channel counts its clock divided by 2^PRESCALE
- * (4 bits a channel in CCFG) and runs periods of HIGH plus LOW ticks (16 bits
- * each, in WCFG): first the channel's init level (PWMLVL bits 15:0) for that
- * level's count, then the other level.
+ * T33, eight on the T41, sixteen on the A1. A channel counts its clock
+ * divided by 2^PRESCALE (4 bits a channel, eight channels to a CCFG
+ * register) and runs periods of HIGH plus LOW ticks (16 bits each, in WCFG):
+ * first the channel's init level (PWMLVL bits 15:0) for that level's count,
+ * then the other level.
  *
  * Limitations:
  * - A running channel takes a new WCFG, PWMLVL and CCFG only at the end of
@@ -35,7 +36,7 @@
 #include <linux/pwm.h>
 #include <linux/time.h>
 
-#define T32_PWM_CCFG		0x00
+#define T32_PWM_CCFG(n)		(4 * ((n) / 8))
 #define T32_PWM_ENS		0x10
 #define T32_PWM_ENC		0x14
 #define T32_PWM_EN		0x18
@@ -44,7 +45,7 @@
 #define T32_PWM_WCFG(n)		(0xb0 + 4 * (n))
 #define T32_PWM_OEN		0x300
 
-#define T32_PWM_CCFG_SHIFT(n)	(4 * (n))
+#define T32_PWM_CCFG_SHIFT(n)	(4 * ((n) % 8))
 #define T32_PWM_CCFG_PRESCALE	GENMASK(3, 0)
 #define T32_PWM_WCFG_HIGH	GENMASK(31, 16)
 #define T32_PWM_WCFG_LOW	GENMASK(15, 0)
@@ -171,7 +172,7 @@ static int t32_pwm_read_waveform(struct pwm_chip *chip, struct pwm_device *pwmd,
 
 	wfhw->enabled = readl(pwm->base + T32_PWM_EN) & BIT(n);
 	wfhw->prescale = FIELD_GET(T32_PWM_CCFG_PRESCALE,
-				   readl(pwm->base + T32_PWM_CCFG) >>
+				   readl(pwm->base + T32_PWM_CCFG(n)) >>
 				   T32_PWM_CCFG_SHIFT(n));
 	wfhw->init_high = readl(pwm->base + T32_PWM_LVL) & BIT(n);
 	wfhw->high = FIELD_GET(T32_PWM_WCFG_HIGH, wcfg);
@@ -195,10 +196,10 @@ static int t32_pwm_write_waveform(struct pwm_chip *chip, struct pwm_device *pwmd
 		return 0;
 	}
 
-	val = readl(pwm->base + T32_PWM_CCFG);
+	val = readl(pwm->base + T32_PWM_CCFG(n));
 	val &= ~(T32_PWM_CCFG_PRESCALE << T32_PWM_CCFG_SHIFT(n));
 	val |= wfhw->prescale << T32_PWM_CCFG_SHIFT(n);
-	writel(val, pwm->base + T32_PWM_CCFG);
+	writel(val, pwm->base + T32_PWM_CCFG(n));
 
 	val = readl(pwm->base + T32_PWM_LVL);
 	val &= ~BIT(n);
@@ -269,6 +270,7 @@ static int t32_pwm_probe(struct platform_device *pdev)
 static const struct of_device_id t32_pwm_of_match[] = {
 	{ .compatible = "ingenic,t32-pwm", .data = (void *)4 },
 	{ .compatible = "ingenic,t41-pwm", .data = (void *)8 },
+	{ .compatible = "ingenic,a1-pwm", .data = (void *)16 },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, t32_pwm_of_match);
@@ -283,5 +285,5 @@ static struct platform_driver t32_pwm_driver = {
 module_platform_driver(t32_pwm_driver);
 
 MODULE_AUTHOR("Alfonso Gamboa <gtxent@gmail.com>");
-MODULE_DESCRIPTION("Ingenic T32, T33 and T41 PWM driver");
+MODULE_DESCRIPTION("Ingenic T32, T33, T41 and A1 PWM driver");
 MODULE_LICENSE("GPL");
