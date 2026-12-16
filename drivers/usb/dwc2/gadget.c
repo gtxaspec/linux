@@ -3451,6 +3451,10 @@ void dwc2_hsotg_core_init_disconnected(struct dwc2_hsotg *hsotg,
 	if (!is_usb_reset) {
 		if (dwc2_core_reset(hsotg, true))
 			return;
+
+		if (hsotg->params.reforce_dr_mode &&
+		    hsotg->dr_mode != USB_DR_MODE_OTG)
+			dwc2_force_dr_mode(hsotg);
 	} else {
 		/* all endpoints should be shutdown */
 		for (ep = 1; ep < hsotg->num_of_eps; ep++) {
@@ -4644,6 +4648,10 @@ static int dwc2_hsotg_udc_start(struct usb_gadget *gadget,
 		ret = dwc2_lowlevel_hw_enable(hsotg);
 		if (ret)
 			goto err;
+
+		if (hsotg->params.reforce_dr_mode &&
+		    hsotg->dr_mode != USB_DR_MODE_OTG)
+			dwc2_force_dr_mode(hsotg);
 	}
 
 	if (!IS_ERR_OR_NULL(hsotg->uphy))
