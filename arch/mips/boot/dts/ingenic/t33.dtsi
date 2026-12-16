@@ -636,16 +636,14 @@
 		};
 	};
 
-	riscv: riscv@12210000 {
+	riscv: remoteproc@12220000 {
 		compatible = "ingenic,t33-riscv";
-		reg = <0x12210000 0x10000>, <0x12220000 0x10000>;
+		reg = <0x12220000 0x100>;
 
 		interrupt-parent = <&intc>;
 		interrupts = <4>;
-		interrupt-names = "riscv";
 
 		clocks = <&cgu T33_CLK_RISCV>;
-		clock-names = "riscv";
 
 		status = "disabled";
 	};
