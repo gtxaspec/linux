@@ -606,6 +606,18 @@
 		};
 	};
 
+	riscv: remoteproc@12220000 {
+		compatible = "ingenic,t23-riscv";
+		reg = <0x12220000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <4>;
+
+		clocks = <&cgu T23_CLK_RISCV>;
+
+		status = "disabled";
+	};
+
 	ipu: ipu@13080000 {
 		compatible = "ingenic,t23-ipu";
 		reg = <0x13080000 0x8000>;
