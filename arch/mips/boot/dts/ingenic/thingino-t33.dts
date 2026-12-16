@@ -160,6 +160,10 @@
 	status = "okay";
 };
 
+&soc_temp {
+	status = "okay";
+};
+
 &dtrng {
 	status = "okay";
 };
