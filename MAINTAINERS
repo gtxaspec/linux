@@ -13183,6 +13183,7 @@ F:	Documentation/devicetree/bindings/misc/ingenic,t40-bscaler.yaml
 F:	Documentation/devicetree/bindings/misc/ingenic,t40-nna.yaml
 F:	Documentation/devicetree/bindings/mmc/ingenic,t32-sdhci.yaml
 F:	Documentation/devicetree/bindings/pwm/ingenic,t32-pwm.yaml
+F:	Documentation/devicetree/bindings/remoteproc/ingenic,a1-riscv.yaml
 F:	Documentation/devicetree/bindings/reset/ingenic,t21-reset.yaml
 F:	Documentation/devicetree/bindings/spi/ingenic,sfc.yaml
 F:	arch/mips/boot/dts/ingenic/
@@ -13205,6 +13206,7 @@ F:	drivers/pinctrl/pinctrl-ingenic.c
 F:	drivers/power/supply/ingenic-battery.c
 F:	drivers/pwm/pwm-ingenic-t32.c
 F:	drivers/pwm/pwm-jz4740.c
+F:	drivers/remoteproc/ingenic_a1_rproc.c
 F:	drivers/remoteproc/ingenic_rproc.c
 F:	drivers/rtc/rtc-jz4740.c
 F:	drivers/tty/serial/8250/8250_ingenic.c
