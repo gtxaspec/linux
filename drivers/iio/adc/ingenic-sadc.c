@@ -88,6 +88,14 @@ struct ingenic_sadc {
 	int trim;
 };
 
+/* The even data register of a pair reads back on a halfword access; the odd one reads zero */
+static u32 ingenic_sadc_read_data(struct ingenic_sadc *adc, unsigned int ch)
+{
+	u32 word = readl(adc->base + SADC_REG_DATA(ch & ~1));
+
+	return (ch & 1 ? word >> 16 : word) & SADC_DATA_MASK;
+}
+
 static int ingenic_sadc_convert(struct ingenic_sadc *adc, unsigned int ch, int *val)
 {
 	u32 st;
@@ -102,7 +110,7 @@ static int ingenic_sadc_convert(struct ingenic_sadc *adc, unsigned int ch, int *
 	if (ret)
 		return ret;
 
-	*val = readw(adc->base + SADC_REG_DATA(ch)) & SADC_DATA_MASK;
+	*val = ingenic_sadc_read_data(adc, ch);
 	writel(BIT(ch), adc->base + SADC_REG_STATUS);
 
 	return 0;
@@ -140,8 +148,7 @@ static int ingenic_sadc_tsensor_convert(struct ingenic_sadc *adc, int *code)
 				 st & BIT(SADC_TSENSOR_CHANNEL), 100,
 				 SADC_TIMEOUT_US);
 	if (!ret)
-		*code = readw(adc->base + SADC_REG_DATA(SADC_TSENSOR_CHANNEL)) &
-			SADC_DATA_MASK;
+		*code = ingenic_sadc_read_data(adc, SADC_TSENSOR_CHANNEL);
 	writel(BIT(SADC_TSENSOR_CHANNEL), adc->base + SADC_REG_STATUS);
 
 	writel((readl(adc->base + SADC_REG_ENABLE) & ~SADC_ENABLE_TSENSOR) &
