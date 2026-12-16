@@ -12,10 +12,12 @@
 #include <linux/debugfs.h>
 #include <linux/dev_printk.h>
 #include <linux/device.h>
+#include <linux/elf.h>
 #include <linux/err.h>
 #include <linux/firmware.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -31,6 +33,8 @@
 #define CCSR_BUS_MASK		BIT(1)
 /* set by the vendor driver as well, not documented */
 #define CCSR_BIT6		BIT(6)
+#define CCSR_BUS_IDLE		BIT(2)
+#define CCSR_SLEEP		BIT(3)
 #define CRER			0x04
 #define FROM_HOST		0x08
 #define TO_HOST			0x0c
@@ -43,6 +47,7 @@
 #define PMA_ADR(n)		(0x40 + (n) * 4)
 #define PMA_CFG(n)		(0x60 + (n) * 4)
 #define NUM_PMA			4
+#define MAX_VQS			4
 
 /* In the XBurst2 core control unit; the core runs with the bit clear */
 #define CCU_CFCR		0xfe0
@@ -65,6 +70,7 @@ struct a1_riscv {
 	void __iomem *base;
 	struct regmap *ccu;
 	struct rproc_mem_entry *fw_mem;
+	int irq;
 	u32 to_host;
 	unsigned long irqs;
 };
@@ -90,7 +96,7 @@ static int a1_riscv_prepare(struct rproc *rproc)
 	struct rproc_mem_entry *mem;
 	struct reserved_mem *rmem;
 	void __iomem *va;
-	int first = 1;
+	int first = 1, idx = 0;
 
 	of_phandle_iterator_init(&it, np, "memory-region", NULL, 0);
 	while (of_phandle_iterator_next(&it) == 0) {
@@ -101,7 +107,7 @@ static int a1_riscv_prepare(struct rproc *rproc)
 			return -EINVAL;
 		}
 
-		va = ioremap_wc(rmem->base, rmem->size);
+		va = ioremap(rmem->base, rmem->size);
 		if (!va) {
 			of_node_put(it.node);
 			return -ENOMEM;
@@ -118,6 +124,7 @@ static int a1_riscv_prepare(struct rproc *rproc)
 			return -ENOMEM;
 		}
 		mem->is_iomem = true;
+		mem->of_resm_idx = idx++;
 
 		rproc_add_carveout(rproc, mem);
 		if (first) {
@@ -137,12 +144,52 @@ static int a1_riscv_unprepare(struct rproc *rproc)
 	return 0;
 }
 
+static bool a1_riscv_is_elf(const struct firmware *fw)
+{
+	return fw->size >= SELFMAG && !memcmp(fw->data, ELFMAG, SELFMAG);
+}
+
+static int a1_riscv_sanity_check(struct rproc *rproc, const struct firmware *fw)
+{
+	if (!a1_riscv_is_elf(fw))
+		return 0;
+
+	return rproc_elf_sanity_check(rproc, fw);
+}
+
+static int a1_riscv_parse_fw(struct rproc *rproc, const struct firmware *fw)
+{
+	if (!a1_riscv_is_elf(fw))
+		return 0;
+
+	return rproc_elf_load_rsc_table(rproc, fw);
+}
+
+static struct resource_table *
+a1_riscv_find_loaded_rsc_table(struct rproc *rproc, const struct firmware *fw)
+{
+	if (!a1_riscv_is_elf(fw))
+		return NULL;
+
+	return rproc_elf_find_loaded_rsc_table(rproc, fw);
+}
+
 static int a1_riscv_load(struct rproc *rproc, const struct firmware *fw)
 {
 	struct a1_riscv *ar = rproc->priv;
 	struct rproc_mem_entry *mem = ar->fw_mem;
 
-	if (!mem || fw->size > mem->len) {
+	if (!mem) {
+		dev_err(ar->dev, "no firmware memory\n");
+		return -EINVAL;
+	}
+
+	if (a1_riscv_is_elf(fw)) {
+		memset_io(mem->va, 0, mem->len);
+		return rproc_elf_load_segments(rproc, fw);
+	}
+
+	if (fw->size > mem->len) {
 		dev_err(ar->dev, "firmware of %zu bytes does not fit\n", fw->size);
 		return -EINVAL;
 	}
@@ -157,6 +204,9 @@ static u64 a1_riscv_get_boot_addr(struct rproc *rproc,
 				  const struct firmware *fw)
 {
 	struct a1_riscv *ar = rproc->priv;
+
+	if (a1_riscv_is_elf(fw))
+		return rproc_elf_get_boot_addr(rproc, fw);
 
 	return ar->fw_mem->da + RESET_VECTOR_OFFSET;
 }
@@ -185,16 +235,37 @@ static int a1_riscv_start(struct rproc *rproc)
 
 	regmap_clear_bits(ar->ccu, CCU_CFCR, CCU_CFCR_STOP);
 
+	/* what the last run left in the mailboxes, before the irq is armed */
+	writel(0, ar->base + FROM_HOST);
+	writel(0, ar->base + TO_HOST);
+	enable_irq(ar->irq);
+
 	return 0;
 }
 
 static int a1_riscv_stop(struct rproc *rproc)
 {
 	struct a1_riscv *ar = rproc->priv;
+	u32 val;
+	int ret;
+
+	/*
+	 * A to-host write still pending when the core is held leaves its level
+	 * interrupt asserted: keep it masked until the next start clears it.
+	 */
+	disable_irq(ar->irq);
+
+	/*
+	 * Holding the core while it is busy on the bus, in a cache write-back
+	 * for one, has locked up the whole SoC: let it go to sleep first.
+	 */
+	ret = readl_poll_timeout(ar->base + CCSR, val,
+				 (val & (CCSR_BUS_IDLE | CCSR_SLEEP)) ==
+				 (CCSR_BUS_IDLE | CCSR_SLEEP), 100, 100000);
+	if (ret)
+		dev_warn(ar->dev, "core still busy, holding it anyway\n");
 
 	a1_riscv_hold(ar);
-	writel(0, ar->base + FROM_HOST);
-	writel(0, ar->base + TO_HOST);
 
 	return 0;
 }
@@ -215,9 +286,23 @@ static irqreturn_t a1_riscv_irq(int irq, void *data)
 	ar->to_host = val;
 	ar->irqs++;
 
-	/* No resource table, no virtqueues: the value is the firmware's own */
-	if (ar->rproc->table_ptr)
-		rproc_vq_interrupt(ar->rproc, val);
+	/* Without a resource table the value belongs to the firmware alone */
+	return ar->rproc->table_ptr ? IRQ_WAKE_THREAD : IRQ_HANDLED;
+}
+
+/*
+ * The virtqueue callbacks may sleep (the rpmsg name service registers
+ * devices from them), so they run in the thread. One register carries every
+ * notification and a second write before the clear is lost: look at all the
+ * virtqueues.
+ */
+static irqreturn_t a1_riscv_irq_thread(int irq, void *data)
+{
+	struct a1_riscv *ar = data;
+	int id;
+
+	for (id = 0; id < MAX_VQS; id++)
+		rproc_vq_interrupt(ar->rproc, id);
 
 	return IRQ_HANDLED;
 }
@@ -228,6 +313,9 @@ static const struct rproc_ops a1_riscv_ops = {
 	.start		= a1_riscv_start,
 	.stop		= a1_riscv_stop,
 	.kick		= a1_riscv_kick,
+	.sanity_check	= a1_riscv_sanity_check,
+	.parse_fw	= a1_riscv_parse_fw,
+	.find_loaded_rsc_table = a1_riscv_find_loaded_rsc_table,
 	.load		= a1_riscv_load,
 	.get_boot_addr	= a1_riscv_get_boot_addr,
 };
@@ -264,11 +352,14 @@ static int a1_riscv_probe(struct platform_device *pdev)
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
 		return irq;
+	ar->irq = irq;
+	irq_set_status_flags(irq, IRQ_NOAUTOEN);
 
 	/* The core must not run before the host has loaded a firmware */
 	a1_riscv_hold(ar);
 
-	ret = devm_request_irq(dev, irq, a1_riscv_irq, 0, dev_name(dev), ar);
+	ret = devm_request_threaded_irq(dev, irq, a1_riscv_irq,
+					a1_riscv_irq_thread, 0, dev_name(dev), ar);
 	if (ret)
 		return dev_err_probe(dev, ret, "cannot request the mailbox irq\n");
 
