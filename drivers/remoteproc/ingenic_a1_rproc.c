@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Ingenic A1 RISC-V coprocessor remoteproc driver
+ * Ingenic A1 and T32 RISC-V coprocessor remoteproc driver
  *
- * The coprocessor runs from system memory. Its control unit has the reset
- * entry address, a mailbox register in each direction and the memory
- * attributes of the ranges the core may use. The reset line is a bit in the
- * XBurst2 core control unit.
+ * The coprocessor runs from system memory (the T32 also from its SRAM). Its
+ * control unit has the reset entry address, a mailbox register in each
+ * direction and the memory attributes of the ranges the core may use. The
+ * reset line is a bit in the XBurst2 core control unit on the A1 and in the
+ * control unit itself on the T32, where the boot loader may have started the
+ * core already: the driver then attaches to it.
  */
 
 #include <linux/bits.h>
@@ -21,6 +23,7 @@
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_device.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
@@ -29,10 +32,6 @@
 #include "remoteproc_internal.h"
 
 #define CCSR			0x00
-#define CCSR_IE			BIT(0)
-#define CCSR_BUS_MASK		BIT(1)
-/* set by the vendor driver as well, not documented */
-#define CCSR_BIT6		BIT(6)
 #define CCSR_BUS_IDLE		BIT(2)
 #define CCSR_SLEEP		BIT(3)
 #define CRER			0x04
@@ -44,40 +43,88 @@
 #define TIME_CMP_H		0x1c
 #define INTC_MASK_L		0x20
 #define INTC_MASK_H		0x24
+#define CCSR_RUNNING		BIT(4)
 #define PMA_ADR(n)		(0x40 + (n) * 4)
 #define PMA_CFG(n)		(0x60 + (n) * 4)
-#define NUM_PMA			4
 #define MAX_VQS			4
 
-/* In the XBurst2 core control unit; the core runs with the bit clear */
+/* The core runs with the bit clear: in the XBurst2 CCU on the A1 ... */
 #define CCU_CFCR		0xfe0
-#define CCU_CFCR_STOP		BIT(31)
+/* ... in the control unit itself on the T32 */
+#define T32_HOLD		0xf0
+#define HOLD_STOP		BIT(31)
 
 /* The firmware keeps its vector table at the load address, reset code at +0x80 */
 #define RESET_VECTOR_OFFSET	0x80
 
 /*
- * The attribute ranges the vendor firmware runs with: the first two cover the
- * 0x04000000-0x05ffffff window, the third everything up to 512 MiB. The
- * hardware reset value of CFG1 differs from the one set here in bit 8.
+ * The attribute ranges the vendor firmware runs with. A1: the first two
+ * cover the 0x04000000-0x05ffffff window, the third everything up to 512 MiB;
+ * the hardware reset value of CFG1 differs from the one set here in bit 8.
+ * T32: the boot loader's own table.
  */
-static const u32 pma_adr[NUM_PMA] = { 0x04000000, 0x05ffffff, 0x1fffffff, 0 };
-static const u32 pma_cfg[NUM_PMA] = { 0x1f01, 0x2f03, 0x1f01, 0x1e01 };
+static const u32 a1_pma_adr[] = { 0x04000000, 0x05ffffff, 0x1fffffff, 0 };
+static const u32 a1_pma_cfg[] = { 0x1f01, 0x2f03, 0x1f01, 0x1e01 };
+static const u32 t32_pma_adr[] = { 0, 0, 0, 0, 0x00ff307f, 0x003fffff,
+				   0x05ffffff, 0x0fffffff };
+static const u32 t32_pma_cfg[] = { 7, 7, 7, 7, 0x1f, 0x1b, 0x1f, 0x3f };
+
+struct a1_riscv_data {
+	bool hold_in_ccu;
+	u32 ccsr_init;
+	unsigned int num_pma;
+	const u32 *pma_adr;
+	const u32 *pma_cfg;
+};
+
+static const struct a1_riscv_data a1_data = {
+	.hold_in_ccu = true,
+	.ccsr_init = 0x43,
+	.num_pma = ARRAY_SIZE(a1_pma_adr),
+	.pma_adr = a1_pma_adr,
+	.pma_cfg = a1_pma_cfg,
+};
+
+static const struct a1_riscv_data t32_data = {
+	.ccsr_init = 0x23,
+	.num_pma = ARRAY_SIZE(t32_pma_adr),
+	.pma_adr = t32_pma_adr,
+	.pma_cfg = t32_pma_cfg,
+};
 
 struct a1_riscv {
+	const struct a1_riscv_data *data;
 	struct rproc *rproc;
 	struct device *dev;
 	void __iomem *base;
 	struct regmap *ccu;
 	struct rproc_mem_entry *fw_mem;
+	struct rproc_mem_entry *rsc_mem;
 	int irq;
 	u32 to_host;
 	unsigned long irqs;
 };
 
-static void a1_riscv_hold(struct a1_riscv *ar)
+static void a1_riscv_set_hold(struct a1_riscv *ar, bool hold)
 {
-	regmap_set_bits(ar->ccu, CCU_CFCR, CCU_CFCR_STOP);
+	if (ar->data->hold_in_ccu)
+		regmap_update_bits(ar->ccu, CCU_CFCR, HOLD_STOP,
+				   hold ? HOLD_STOP : 0);
+	else
+		writel((readl(ar->base + T32_HOLD) & ~HOLD_STOP) |
+		       (hold ? HOLD_STOP : 0), ar->base + T32_HOLD);
+}
+
+static bool a1_riscv_is_held(struct a1_riscv *ar)
+{
+	unsigned int val;
+
+	if (ar->data->hold_in_ccu)
+		regmap_read(ar->ccu, CCU_CFCR, &val);
+	else
+		val = readl(ar->base + T32_HOLD);
+
+	return val & HOLD_STOP;
 }
 
 static int a1_riscv_mem_release(struct rproc *rproc,
@@ -95,6 +142,7 @@ static int a1_riscv_prepare(struct rproc *rproc)
 	struct of_phandle_iterator it;
 	struct rproc_mem_entry *mem;
 	struct reserved_mem *rmem;
+	const char *rname;
 	void __iomem *va;
 	int first = 1, idx = 0;
 
@@ -127,7 +175,13 @@ static int a1_riscv_prepare(struct rproc *rproc)
 		mem->of_resm_idx = idx++;
 
 		rproc_add_carveout(rproc, mem);
-		if (first) {
+
+		/* the table of a core that runs already has its own region */
+		if (!of_property_read_string_index(np, "memory-region-names",
+						   idx - 1, &rname) &&
+		    !strcmp(rname, "rsc-table")) {
+			ar->rsc_mem = mem;
+		} else if (first) {
 			ar->fw_mem = mem;
 			first = 0;
 		}
@@ -141,6 +195,7 @@ static int a1_riscv_unprepare(struct rproc *rproc)
 	struct a1_riscv *ar = rproc->priv;
 
 	ar->fw_mem = NULL;
+	ar->rsc_mem = NULL;
 	return 0;
 }
 
@@ -216,9 +271,9 @@ static int a1_riscv_start(struct rproc *rproc)
 	struct a1_riscv *ar = rproc->priv;
 	int i;
 
-	a1_riscv_hold(ar);
+	a1_riscv_set_hold(ar, true);
 
-	writel(CCSR_IE | CCSR_BUS_MASK | CCSR_BIT6, ar->base + CCSR);
+	writel(ar->data->ccsr_init, ar->base + CCSR);
 	writel(rproc->bootaddr, ar->base + CRER);
 	writel(0, ar->base + FROM_HOST);
 	writel(0, ar->base + TO_HOST);
@@ -228,12 +283,12 @@ static int a1_riscv_start(struct rproc *rproc)
 	writel(0, ar->base + TIME_H);
 	writel(~0, ar->base + TIME_CMP_L);
 	writel(~0, ar->base + TIME_CMP_H);
-	for (i = 0; i < NUM_PMA; i++) {
-		writel(pma_cfg[i], ar->base + PMA_CFG(i));
-		writel(pma_adr[i], ar->base + PMA_ADR(i));
+	for (i = 0; i < ar->data->num_pma; i++) {
+		writel(ar->data->pma_cfg[i], ar->base + PMA_CFG(i));
+		writel(ar->data->pma_adr[i], ar->base + PMA_ADR(i));
 	}
 
-	regmap_clear_bits(ar->ccu, CCU_CFCR, CCU_CFCR_STOP);
+	a1_riscv_set_hold(ar, false);
 
 	/* what the last run left in the mailboxes, before the irq is armed */
 	writel(0, ar->base + FROM_HOST);
@@ -265,9 +320,41 @@ static int a1_riscv_stop(struct rproc *rproc)
 	if (ret)
 		dev_warn(ar->dev, "core still busy, holding it anyway\n");
 
-	a1_riscv_hold(ar);
+	a1_riscv_set_hold(ar, true);
 
 	return 0;
+}
+
+static int a1_riscv_attach(struct rproc *rproc)
+{
+	struct a1_riscv *ar = rproc->priv;
+
+	/* the boot loader's firmware may have left a to-host word behind */
+	writel(0, ar->base + TO_HOST);
+	enable_irq(ar->irq);
+
+	return 0;
+}
+
+static int a1_riscv_detach(struct rproc *rproc)
+{
+	struct a1_riscv *ar = rproc->priv;
+
+	disable_irq(ar->irq);
+
+	return 0;
+}
+
+static struct resource_table *a1_riscv_get_loaded_rsc_table(struct rproc *rproc,
+							    size_t *size)
+{
+	struct a1_riscv *ar = rproc->priv;
+
+	if (!ar->rsc_mem)
+		return NULL;
+
+	*size = ar->rsc_mem->len;
+	return ar->rsc_mem->va;
 }
 
 static void a1_riscv_kick(struct rproc *rproc, int vqid)
@@ -313,6 +400,9 @@ static const struct rproc_ops a1_riscv_ops = {
 	.start		= a1_riscv_start,
 	.stop		= a1_riscv_stop,
 	.kick		= a1_riscv_kick,
+	.attach		= a1_riscv_attach,
+	.detach		= a1_riscv_detach,
+	.get_loaded_rsc_table = a1_riscv_get_loaded_rsc_table,
 	.sanity_check	= a1_riscv_sanity_check,
 	.parse_fw	= a1_riscv_parse_fw,
 	.find_loaded_rsc_table = a1_riscv_find_loaded_rsc_table,
@@ -337,6 +427,7 @@ static int a1_riscv_probe(struct platform_device *pdev)
 
 	rproc->auto_boot = false;
 	ar = rproc->priv;
+	ar->data = of_device_get_match_data(dev);
 	ar->rproc = rproc;
 	ar->dev = dev;
 	platform_set_drvdata(pdev, rproc);
@@ -345,9 +436,13 @@ static int a1_riscv_probe(struct platform_device *pdev)
 	if (IS_ERR(ar->base))
 		return PTR_ERR(ar->base);
 
-	ar->ccu = syscon_regmap_lookup_by_phandle(dev->of_node, "ingenic,ccu");
-	if (IS_ERR(ar->ccu))
-		return dev_err_probe(dev, PTR_ERR(ar->ccu), "no core control unit\n");
+	if (ar->data->hold_in_ccu) {
+		ar->ccu = syscon_regmap_lookup_by_phandle(dev->of_node,
+							  "ingenic,ccu");
+		if (IS_ERR(ar->ccu))
+			return dev_err_probe(dev, PTR_ERR(ar->ccu),
+					     "no core control unit\n");
+	}
 
 	irq = platform_get_irq(pdev, 0);
 	if (irq < 0)
@@ -355,8 +450,14 @@ static int a1_riscv_probe(struct platform_device *pdev)
 	ar->irq = irq;
 	irq_set_status_flags(irq, IRQ_NOAUTOEN);
 
-	/* The core must not run before the host has loaded a firmware */
-	a1_riscv_hold(ar);
+	/*
+	 * A core the boot loader has released runs its own firmware: attach to
+	 * it. Otherwise it must not run before the host has loaded one.
+	 */
+	if (a1_riscv_is_held(ar))
+		a1_riscv_set_hold(ar, true);
+	else
+		rproc->state = RPROC_DETACHED;
 
 	ret = devm_request_threaded_irq(dev, irq, a1_riscv_irq,
 					a1_riscv_irq_thread, 0, dev_name(dev), ar);
@@ -374,7 +475,8 @@ static int a1_riscv_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id a1_riscv_of_match[] = {
-	{ .compatible = "ingenic,a1-riscv" },
+	{ .compatible = "ingenic,a1-riscv", .data = &a1_data },
+	{ .compatible = "ingenic,t32-riscv", .data = &t32_data },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, a1_riscv_of_match);
@@ -382,11 +484,11 @@ MODULE_DEVICE_TABLE(of, a1_riscv_of_match);
 static struct platform_driver a1_riscv_driver = {
 	.probe = a1_riscv_probe,
 	.driver = {
-		.name = "ingenic-a1-riscv",
+		.name = "ingenic-riscv",
 		.of_match_table = a1_riscv_of_match,
 	},
 };
 module_platform_driver(a1_riscv_driver);
 
-MODULE_DESCRIPTION("Ingenic A1 RISC-V coprocessor remoteproc driver");
+MODULE_DESCRIPTION("Ingenic A1 and T32 RISC-V coprocessor remoteproc driver");
 MODULE_LICENSE("GPL");
