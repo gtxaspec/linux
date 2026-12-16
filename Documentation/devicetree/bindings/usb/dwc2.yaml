@@ -29,6 +29,7 @@ properties:
           - enum:
               - ingenic,t10-otg
               - ingenic,t20-otg
+              - ingenic,t32-otg
           - const: ingenic,x1830-otg
       - items:
           - const: rockchip,rk3066-usb
