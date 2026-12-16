@@ -12,6 +12,8 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
+#include <linux/pinctrl/consumer.h>
+#include <linux/pinctrl/devinfo.h>
 #include <linux/platform_device.h>
 
 #include "sdhci-pltfm.h"
@@ -40,6 +42,9 @@ struct sdhci_ingenic {
 	struct clk *pll;
 	bool no_ext;
 	bool prime;
+	struct pinctrl *pinctrl;
+	struct pinctrl_state *pins_default;
+	struct pinctrl_state *pins_sleep;
 };
 
 /*
@@ -110,12 +115,41 @@ static unsigned int sdhci_ingenic_get_max_clock(struct sdhci_host *host)
 }
 
 /*
+ * The pads idle high in their MSC function. With the card supply off that
+ * level feeds the card through its I/O protection structures and keeps it
+ * from a real power-on reset, which leaves some cards busy to ACMD41 for
+ * good. A board that defines the "sleep" pin state gets the pads parked
+ * before the supply is cut and the MSC function back once it is on.
+ */
+static void sdhci_ingenic_park_pads(struct sdhci_host *host, bool park)
+{
+	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
+	struct sdhci_ingenic *priv = sdhci_pltfm_priv(pltfm_host);
+	struct pinctrl_state *state = park ? priv->pins_sleep : priv->pins_default;
+
+	if (priv->pins_sleep && state)
+		pinctrl_select_state(priv->pinctrl, state);
+}
+
+/*
  * The MSC only drives the card when the power register holds a bus voltage,
  * so write it even when a regulator supplies the card.
  */
+static void sdhci_ingenic_set_power(struct sdhci_host *host, unsigned char mode,
+				    unsigned short vdd)
+{
+	if (mode == MMC_POWER_OFF)
+		sdhci_ingenic_park_pads(host, true);
+
+	sdhci_set_power_and_bus_voltage(host, mode, vdd);
+
+	if (mode != MMC_POWER_OFF)
+		sdhci_ingenic_park_pads(host, false);
+}
+
 static const struct sdhci_ops sdhci_ingenic_ops = {
 	.set_clock = sdhci_ingenic_set_clock,
-	.set_power = sdhci_set_power_and_bus_voltage,
+	.set_power = sdhci_ingenic_set_power,
 	.get_max_clock = sdhci_ingenic_get_max_clock,
 	.set_bus_width = sdhci_set_bus_width,
 	.reset = sdhci_reset,
@@ -213,6 +247,16 @@ static int sdhci_ingenic_probe(struct platform_device *pdev)
 		return ret;
 
 	sdhci_get_property(pdev);
+
+	priv->pinctrl = dev_pinctrl(dev);
+	if (priv->pinctrl) {
+		priv->pins_sleep = pinctrl_lookup_state(priv->pinctrl, PINCTRL_STATE_SLEEP);
+		priv->pins_default = pinctrl_lookup_state(priv->pinctrl, PINCTRL_STATE_DEFAULT);
+		if (IS_ERR(priv->pins_sleep) || IS_ERR(priv->pins_default))
+			priv->pins_sleep = NULL;
+	}
+
+	sdhci_ingenic_park_pads(host, true);
 
 	ret = sdhci_setup_host(host);
 	if (ret)
