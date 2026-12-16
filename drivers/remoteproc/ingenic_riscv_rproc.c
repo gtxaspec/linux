@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Ingenic A1 and T32 RISC-V coprocessor remoteproc driver
+ * Ingenic RISC-V coprocessor remoteproc driver
  *
  * The coprocessor runs from system memory (the T32 also from its SRAM). Its
  * control unit has the reset entry address, a mailbox register in each
@@ -69,7 +69,7 @@ static const u32 t32_pma_adr[] = { 0, 0, 0, 0, 0x00ff307f, 0x003fffff,
 				   0x05ffffff, 0x0fffffff };
 static const u32 t32_pma_cfg[] = { 7, 7, 7, 7, 0x1f, 0x1b, 0x1f, 0x3f };
 
-struct a1_riscv_data {
+struct ingenic_riscv_data {
 	bool hold_in_ccu;
 	u32 ccsr_init;
 	unsigned int num_pma;
@@ -77,7 +77,7 @@ struct a1_riscv_data {
 	const u32 *pma_cfg;
 };
 
-static const struct a1_riscv_data a1_data = {
+static const struct ingenic_riscv_data a1_data = {
 	.hold_in_ccu = true,
 	.ccsr_init = 0x43,
 	.num_pma = ARRAY_SIZE(a1_pma_adr),
@@ -85,15 +85,15 @@ static const struct a1_riscv_data a1_data = {
 	.pma_cfg = a1_pma_cfg,
 };
 
-static const struct a1_riscv_data t32_data = {
+static const struct ingenic_riscv_data t32_data = {
 	.ccsr_init = 0x23,
 	.num_pma = ARRAY_SIZE(t32_pma_adr),
 	.pma_adr = t32_pma_adr,
 	.pma_cfg = t32_pma_cfg,
 };
 
-struct a1_riscv {
-	const struct a1_riscv_data *data;
+struct ingenic_riscv {
+	const struct ingenic_riscv_data *data;
 	struct rproc *rproc;
 	struct device *dev;
 	void __iomem *base;
@@ -105,7 +105,7 @@ struct a1_riscv {
 	unsigned long irqs;
 };
 
-static void a1_riscv_set_hold(struct a1_riscv *ar, bool hold)
+static void ingenic_riscv_set_hold(struct ingenic_riscv *ar, bool hold)
 {
 	if (ar->data->hold_in_ccu)
 		regmap_update_bits(ar->ccu, CCU_CFCR, HOLD_STOP,
@@ -115,7 +115,7 @@ static void a1_riscv_set_hold(struct a1_riscv *ar, bool hold)
 		       (hold ? HOLD_STOP : 0), ar->base + T32_HOLD);
 }
 
-static bool a1_riscv_is_held(struct a1_riscv *ar)
+static bool ingenic_riscv_is_held(struct ingenic_riscv *ar)
 {
 	unsigned int val;
 
@@ -127,16 +127,16 @@ static bool a1_riscv_is_held(struct a1_riscv *ar)
 	return val & HOLD_STOP;
 }
 
-static int a1_riscv_mem_release(struct rproc *rproc,
+static int ingenic_riscv_mem_release(struct rproc *rproc,
 				struct rproc_mem_entry *mem)
 {
 	iounmap(mem->va);
 	return 0;
 }
 
-static int a1_riscv_prepare(struct rproc *rproc)
+static int ingenic_riscv_prepare(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 	struct device *dev = ar->dev;
 	struct device_node *np = dev->of_node;
 	struct of_phandle_iterator it;
@@ -164,7 +164,7 @@ static int a1_riscv_prepare(struct rproc *rproc)
 		/* The core sees system memory at its physical address */
 		mem = rproc_mem_entry_init(dev, va, (dma_addr_t)rmem->base,
 					   rmem->size, rmem->base, NULL,
-					   a1_riscv_mem_release, "%s",
+					   ingenic_riscv_mem_release, "%s",
 					   it.node->name);
 		if (!mem) {
 			iounmap(va);
@@ -190,48 +190,48 @@ static int a1_riscv_prepare(struct rproc *rproc)
 	return 0;
 }
 
-static int a1_riscv_unprepare(struct rproc *rproc)
+static int ingenic_riscv_unprepare(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
 	ar->fw_mem = NULL;
 	ar->rsc_mem = NULL;
 	return 0;
 }
 
-static bool a1_riscv_is_elf(const struct firmware *fw)
+static bool ingenic_riscv_is_elf(const struct firmware *fw)
 {
 	return fw->size >= SELFMAG && !memcmp(fw->data, ELFMAG, SELFMAG);
 }
 
-static int a1_riscv_sanity_check(struct rproc *rproc, const struct firmware *fw)
+static int ingenic_riscv_sanity_check(struct rproc *rproc, const struct firmware *fw)
 {
-	if (!a1_riscv_is_elf(fw))
+	if (!ingenic_riscv_is_elf(fw))
 		return 0;
 
 	return rproc_elf_sanity_check(rproc, fw);
 }
 
-static int a1_riscv_parse_fw(struct rproc *rproc, const struct firmware *fw)
+static int ingenic_riscv_parse_fw(struct rproc *rproc, const struct firmware *fw)
 {
-	if (!a1_riscv_is_elf(fw))
+	if (!ingenic_riscv_is_elf(fw))
 		return 0;
 
 	return rproc_elf_load_rsc_table(rproc, fw);
 }
 
 static struct resource_table *
-a1_riscv_find_loaded_rsc_table(struct rproc *rproc, const struct firmware *fw)
+ingenic_riscv_find_loaded_rsc_table(struct rproc *rproc, const struct firmware *fw)
 {
-	if (!a1_riscv_is_elf(fw))
+	if (!ingenic_riscv_is_elf(fw))
 		return NULL;
 
 	return rproc_elf_find_loaded_rsc_table(rproc, fw);
 }
 
-static int a1_riscv_load(struct rproc *rproc, const struct firmware *fw)
+static int ingenic_riscv_load(struct rproc *rproc, const struct firmware *fw)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 	struct rproc_mem_entry *mem = ar->fw_mem;
 
 	if (!mem) {
@@ -239,7 +239,7 @@ static int a1_riscv_load(struct rproc *rproc, const struct firmware *fw)
 		return -EINVAL;
 	}
 
-	if (a1_riscv_is_elf(fw)) {
+	if (ingenic_riscv_is_elf(fw)) {
 		memset_io(mem->va, 0, mem->len);
 		return rproc_elf_load_segments(rproc, fw);
 	}
@@ -255,23 +255,23 @@ static int a1_riscv_load(struct rproc *rproc, const struct firmware *fw)
 	return 0;
 }
 
-static u64 a1_riscv_get_boot_addr(struct rproc *rproc,
+static u64 ingenic_riscv_get_boot_addr(struct rproc *rproc,
 				  const struct firmware *fw)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
-	if (a1_riscv_is_elf(fw))
+	if (ingenic_riscv_is_elf(fw))
 		return rproc_elf_get_boot_addr(rproc, fw);
 
 	return ar->fw_mem->da + RESET_VECTOR_OFFSET;
 }
 
-static int a1_riscv_start(struct rproc *rproc)
+static int ingenic_riscv_start(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 	int i;
 
-	a1_riscv_set_hold(ar, true);
+	ingenic_riscv_set_hold(ar, true);
 
 	writel(ar->data->ccsr_init, ar->base + CCSR);
 	writel(rproc->bootaddr, ar->base + CRER);
@@ -288,7 +288,7 @@ static int a1_riscv_start(struct rproc *rproc)
 		writel(ar->data->pma_adr[i], ar->base + PMA_ADR(i));
 	}
 
-	a1_riscv_set_hold(ar, false);
+	ingenic_riscv_set_hold(ar, false);
 
 	/* what the last run left in the mailboxes, before the irq is armed */
 	writel(0, ar->base + FROM_HOST);
@@ -298,9 +298,9 @@ static int a1_riscv_start(struct rproc *rproc)
 	return 0;
 }
 
-static int a1_riscv_stop(struct rproc *rproc)
+static int ingenic_riscv_stop(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 	u32 val;
 	int ret;
 
@@ -320,14 +320,14 @@ static int a1_riscv_stop(struct rproc *rproc)
 	if (ret)
 		dev_warn(ar->dev, "core still busy, holding it anyway\n");
 
-	a1_riscv_set_hold(ar, true);
+	ingenic_riscv_set_hold(ar, true);
 
 	return 0;
 }
 
-static int a1_riscv_attach(struct rproc *rproc)
+static int ingenic_riscv_attach(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
 	/* the boot loader's firmware may have left a to-host word behind */
 	writel(0, ar->base + TO_HOST);
@@ -336,19 +336,19 @@ static int a1_riscv_attach(struct rproc *rproc)
 	return 0;
 }
 
-static int a1_riscv_detach(struct rproc *rproc)
+static int ingenic_riscv_detach(struct rproc *rproc)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
 	disable_irq(ar->irq);
 
 	return 0;
 }
 
-static struct resource_table *a1_riscv_get_loaded_rsc_table(struct rproc *rproc,
+static struct resource_table *ingenic_riscv_get_loaded_rsc_table(struct rproc *rproc,
 							    size_t *size)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
 	if (!ar->rsc_mem)
 		return NULL;
@@ -357,16 +357,16 @@ static struct resource_table *a1_riscv_get_loaded_rsc_table(struct rproc *rproc,
 	return ar->rsc_mem->va;
 }
 
-static void a1_riscv_kick(struct rproc *rproc, int vqid)
+static void ingenic_riscv_kick(struct rproc *rproc, int vqid)
 {
-	struct a1_riscv *ar = rproc->priv;
+	struct ingenic_riscv *ar = rproc->priv;
 
 	writel(vqid, ar->base + FROM_HOST);
 }
 
-static irqreturn_t a1_riscv_irq(int irq, void *data)
+static irqreturn_t ingenic_riscv_irq(int irq, void *data)
 {
-	struct a1_riscv *ar = data;
+	struct ingenic_riscv *ar = data;
 	u32 val = readl(ar->base + TO_HOST);
 
 	writel(0, ar->base + TO_HOST);
@@ -383,9 +383,9 @@ static irqreturn_t a1_riscv_irq(int irq, void *data)
  * notification and a second write before the clear is lost: look at all the
  * virtqueues.
  */
-static irqreturn_t a1_riscv_irq_thread(int irq, void *data)
+static irqreturn_t ingenic_riscv_irq_thread(int irq, void *data)
 {
-	struct a1_riscv *ar = data;
+	struct ingenic_riscv *ar = data;
 	int id;
 
 	for (id = 0; id < MAX_VQS; id++)
@@ -394,33 +394,33 @@ static irqreturn_t a1_riscv_irq_thread(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
-static const struct rproc_ops a1_riscv_ops = {
-	.prepare	= a1_riscv_prepare,
-	.unprepare	= a1_riscv_unprepare,
-	.start		= a1_riscv_start,
-	.stop		= a1_riscv_stop,
-	.kick		= a1_riscv_kick,
-	.attach		= a1_riscv_attach,
-	.detach		= a1_riscv_detach,
-	.get_loaded_rsc_table = a1_riscv_get_loaded_rsc_table,
-	.sanity_check	= a1_riscv_sanity_check,
-	.parse_fw	= a1_riscv_parse_fw,
-	.find_loaded_rsc_table = a1_riscv_find_loaded_rsc_table,
-	.load		= a1_riscv_load,
-	.get_boot_addr	= a1_riscv_get_boot_addr,
+static const struct rproc_ops ingenic_riscv_ops = {
+	.prepare	= ingenic_riscv_prepare,
+	.unprepare	= ingenic_riscv_unprepare,
+	.start		= ingenic_riscv_start,
+	.stop		= ingenic_riscv_stop,
+	.kick		= ingenic_riscv_kick,
+	.attach		= ingenic_riscv_attach,
+	.detach		= ingenic_riscv_detach,
+	.get_loaded_rsc_table = ingenic_riscv_get_loaded_rsc_table,
+	.sanity_check	= ingenic_riscv_sanity_check,
+	.parse_fw	= ingenic_riscv_parse_fw,
+	.find_loaded_rsc_table = ingenic_riscv_find_loaded_rsc_table,
+	.load		= ingenic_riscv_load,
+	.get_boot_addr	= ingenic_riscv_get_boot_addr,
 };
 
-static int a1_riscv_probe(struct platform_device *pdev)
+static int ingenic_riscv_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
-	struct a1_riscv *ar;
+	struct ingenic_riscv *ar;
 	struct rproc *rproc;
 	const char *fw_name = NULL;
 	int irq, ret;
 
 	of_property_read_string(dev->of_node, "firmware-name", &fw_name);
 
-	rproc = devm_rproc_alloc(dev, dev_name(dev), &a1_riscv_ops, fw_name,
+	rproc = devm_rproc_alloc(dev, dev_name(dev), &ingenic_riscv_ops, fw_name,
 				 sizeof(*ar));
 	if (!rproc)
 		return -ENOMEM;
@@ -454,13 +454,13 @@ static int a1_riscv_probe(struct platform_device *pdev)
 	 * A core the boot loader has released runs its own firmware: attach to
 	 * it. Otherwise it must not run before the host has loaded one.
 	 */
-	if (a1_riscv_is_held(ar))
-		a1_riscv_set_hold(ar, true);
+	if (ingenic_riscv_is_held(ar))
+		ingenic_riscv_set_hold(ar, true);
 	else
 		rproc->state = RPROC_DETACHED;
 
-	ret = devm_request_threaded_irq(dev, irq, a1_riscv_irq,
-					a1_riscv_irq_thread, 0, dev_name(dev), ar);
+	ret = devm_request_threaded_irq(dev, irq, ingenic_riscv_irq,
+					ingenic_riscv_irq_thread, 0, dev_name(dev), ar);
 	if (ret)
 		return dev_err_probe(dev, ret, "cannot request the mailbox irq\n");
 
@@ -474,21 +474,21 @@ static int a1_riscv_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static const struct of_device_id a1_riscv_of_match[] = {
+static const struct of_device_id ingenic_riscv_of_match[] = {
 	{ .compatible = "ingenic,a1-riscv", .data = &a1_data },
 	{ .compatible = "ingenic,t32-riscv", .data = &t32_data },
 	{ /* sentinel */ }
 };
-MODULE_DEVICE_TABLE(of, a1_riscv_of_match);
+MODULE_DEVICE_TABLE(of, ingenic_riscv_of_match);
 
-static struct platform_driver a1_riscv_driver = {
-	.probe = a1_riscv_probe,
+static struct platform_driver ingenic_riscv_driver = {
+	.probe = ingenic_riscv_probe,
 	.driver = {
 		.name = "ingenic-riscv",
-		.of_match_table = a1_riscv_of_match,
+		.of_match_table = ingenic_riscv_of_match,
 	},
 };
-module_platform_driver(a1_riscv_driver);
+module_platform_driver(ingenic_riscv_driver);
 
-MODULE_DESCRIPTION("Ingenic A1 and T32 RISC-V coprocessor remoteproc driver");
+MODULE_DESCRIPTION("Ingenic RISC-V coprocessor remoteproc driver");
 MODULE_LICENSE("GPL");
