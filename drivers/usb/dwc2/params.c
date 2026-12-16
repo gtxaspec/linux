@@ -93,6 +93,16 @@ static void dwc2_set_ingenic_t_params(struct dwc2_hsotg *hsotg)
 	 */
 	if (p->host_dma && hsotg->hw_params.dma_desc_enable)
 		p->dma_desc_enable = true;
+
+	p->reforce_dr_mode = true;
+}
+
+/* The T32 keeps the x1830 host setup; only the gadget role needs forcing */
+static void dwc2_set_ingenic_t32_params(struct dwc2_hsotg *hsotg)
+{
+	dwc2_set_x1600_params(hsotg);
+
+	hsotg->params.reforce_dr_mode = true;
 }
 
 static void dwc2_set_x2000_params(struct dwc2_hsotg *hsotg)
@@ -324,6 +334,7 @@ const struct of_device_id dwc2_of_match_table[] = {
 	{ .compatible = "ingenic,jz4780-otg", .data = dwc2_set_jz4775_params },
 	{ .compatible = "ingenic,t10-otg", .data = dwc2_set_ingenic_t_params },
 	{ .compatible = "ingenic,t20-otg", .data = dwc2_set_ingenic_t_params },
+	{ .compatible = "ingenic,t32-otg", .data = dwc2_set_ingenic_t32_params },
 	{ .compatible = "ingenic,x1000-otg", .data = dwc2_set_jz4775_params },
 	{ .compatible = "ingenic,x1600-otg", .data = dwc2_set_x1600_params },
 	{ .compatible = "ingenic,x1700-otg", .data = dwc2_set_x1600_params },
