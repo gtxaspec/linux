@@ -486,6 +486,26 @@
 		#dma-cells = <2>;
 	};
 
+	des: crypto@10061000 {
+		compatible = "ingenic,t20-des";
+		reg = <0x10061000 0x38>;
+
+		clocks = <&cgu T20_CLK_DES>;
+
+		dmas = <&pdma 0x2e 0xffffffff>, <&pdma 0x2f 0xffffffff>;
+		dma-names = "tx", "rx";
+	};
+
+	aes: crypto@13430000 {
+		compatible = "ingenic,t20-aes", "ingenic,t31-aes";
+		reg = <0x13430000 0x100>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <23>;
+
+		clocks = <&cgu T20_CLK_AES>;
+	};
+
 	aic: audio-controller@10020000 {
 		compatible = "ingenic,t20-aic";
 		reg = <0x10020000 0x40>;
