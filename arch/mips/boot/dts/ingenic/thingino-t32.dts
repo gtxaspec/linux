@@ -111,6 +111,11 @@
 	status = "okay";
 };
 
+&i2d {
+	/* /dev/i2d (libimp rotation), bound by the out-of-tree i2d module */
+	status = "okay";
+};
+
 &isp {
 	/* consumed by the out-of-tree ISP modules, not bound by a driver */
 	pinctrl-names = "default";

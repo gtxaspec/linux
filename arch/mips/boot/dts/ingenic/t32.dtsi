@@ -666,6 +666,18 @@
 		status = "disabled";
 	};
 
+	i2d: i2d@13030000 {
+		compatible = "ingenic,t32-i2d";
+		reg = <0x13030000 0x10000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <39>;
+
+		clocks = <&cgu T32_CLK_I2D>;
+
+		status = "disabled";
+	};
+
 	ldc: ldc@13040000 {
 		compatible = "ingenic,t32-ldc";
 		reg = <0x13040000 0x10000>;
