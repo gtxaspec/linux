@@ -11162,6 +11162,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/galaxycore,gc2083.yaml
+F:	drivers/media/i2c/gc2083.c
 
 GALAXYCORE GC4023 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
