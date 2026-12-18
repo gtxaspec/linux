@@ -32,12 +32,12 @@
 #define IMX290_XMSTA					CCI_REG8(0x3002)
 #define IMX290_ADBIT					CCI_REG8(0x3005)
 #define IMX290_ADBIT_10BIT				(0 << 0)
-#define IMX290_ADBIT_12BIT				(1 << 0)
+#define IMX290_ADBIT_12BIT				BIT(0)
 #define IMX290_CTRL_07					CCI_REG8(0x3007)
 #define IMX290_VREVERSE					BIT(0)
 #define IMX290_HREVERSE					BIT(1)
 #define IMX290_WINMODE_1080P				(0 << 4)
-#define IMX290_WINMODE_720P				(1 << 4)
+#define IMX290_WINMODE_720P				BIT(4)
 #define IMX290_WINMODE_CROP				(4 << 4)
 #define IMX290_FR_FDG_SEL				CCI_REG8(0x3009)
 #define IMX290_BLKLEVEL					CCI_REG16_LE(0x300a)
@@ -54,7 +54,7 @@
 #define IMX290_WINWH					CCI_REG16_LE(0x3042)
 #define IMX290_OUT_CTRL					CCI_REG8(0x3046)
 #define IMX290_ODBIT_10BIT				(0 << 0)
-#define IMX290_ODBIT_12BIT				(1 << 0)
+#define IMX290_ODBIT_12BIT				BIT(0)
 #define IMX290_OPORTSEL_PARALLEL			(0x0 << 4)
 #define IMX290_OPORTSEL_LVDS_2CH			(0xd << 4)
 #define IMX290_OPORTSEL_LVDS_4CH			(0xe << 4)
@@ -169,6 +169,7 @@ enum imx290_colour_variant {
 enum imx290_model {
 	IMX290_MODEL_IMX290LQR,
 	IMX290_MODEL_IMX290LLR,
+	IMX290_MODEL_IMX307LQR,
 	IMX290_MODEL_IMX327LQR,
 	IMX290_MODEL_IMX462LQR,
 	IMX290_MODEL_IMX462LLR,
@@ -372,6 +373,15 @@ static const struct cci_reg_sequence xclk_regs[][IMX290_NUM_CLK_REGS] = {
 		{ IMX290_EXTCK_FREQ, (74250 * 256) / 1000 },
 		{ IMX290_INCKSEL7, 0x92 },
 	},
+};
+
+static const struct cci_reg_sequence imx290_global_init_settings_307[] = {
+	{ CCI_REG8(0x3011), 0x0a },
+	{ CCI_REG8(0x309e), 0x4A },
+	{ CCI_REG8(0x309f), 0x4A },
+	{ CCI_REG8(0x311c), 0x0e },
+	{ CCI_REG8(0x3128), 0x04 },
+	{ CCI_REG8(0x313b), 0x41 },
 };
 
 static const struct cci_reg_sequence imx290_global_init_settings_327[] = {
@@ -1487,6 +1497,13 @@ static const struct imx290_model_info imx290_models[] = {
 		.max_analog_gain = 100,
 		.name = "imx290",
 	},
+	[IMX290_MODEL_IMX307LQR] = {
+		.colour_variant = IMX290_VARIANT_COLOUR,
+		.init_regs = imx290_global_init_settings_307,
+		.init_regs_num = ARRAY_SIZE(imx290_global_init_settings_307),
+		.max_analog_gain = 98,
+		.name = "imx307",
+	},
 	[IMX290_MODEL_IMX327LQR] = {
 		.colour_variant = IMX290_VARIANT_COLOUR,
 		.init_regs = imx290_global_init_settings_327,
@@ -1698,6 +1715,9 @@ static const struct of_device_id imx290_of_match[] = {
 	}, {
 		.compatible = "sony,imx290llr",
 		.data = &imx290_models[IMX290_MODEL_IMX290LLR],
+	}, {
+		.compatible = "sony,imx307lqr",
+		.data = &imx290_models[IMX290_MODEL_IMX307LQR],
 	}, {
 		.compatible = "sony,imx327lqr",
 		.data = &imx290_models[IMX290_MODEL_IMX327LQR],
