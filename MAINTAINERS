@@ -26037,6 +26037,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc1a4t.yaml
+F:	drivers/media/i2c/sc1a4t.c
 
 SMARTSENS SC4236 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
