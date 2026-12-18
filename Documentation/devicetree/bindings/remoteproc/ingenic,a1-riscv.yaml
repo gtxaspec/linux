@@ -4,31 +4,41 @@
 $id: http://devicetree.org/schemas/remoteproc/ingenic,a1-riscv.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Ingenic A1 and T32 RISC-V coprocessor
+title: Ingenic RISC-V coprocessor
 
 maintainers:
   - Alfonso Gamboa <gtxent@gmail.com>
 
 description:
-  The A1 has a small RISC-V (RV32IM) coprocessor next to the XBurst2 cores.
-  It has no memory of its own and runs from system memory. Its control unit
-  holds the reset entry address, a pair of mailbox registers with one
-  interrupt towards each side, a timer and the memory attributes of the
-  address ranges the core may access. The core is held in reset by a bit in
-  the XBurst2 core control unit.
+  Several Ingenic camera SoCs have a small RISC-V coprocessor next to the
+  XBurst cores. The A1's is an RV32IM core, the T23, T32 and T33 have the
+  Victory0 core. It runs from system memory (the T32 and T33 also from an
+  SRAM) and its control unit holds the reset entry address, a pair of
+  mailbox registers with an interrupt towards the host, a timer and the
+  memory attributes of the address ranges the core may access. The A1's core
+  is held in reset by a bit in the XBurst2 core control unit, the others'
+  by a bit in the control unit itself.
 
 properties:
   compatible:
     enum:
       - ingenic,a1-riscv
+      - ingenic,t23-riscv
       - ingenic,t32-riscv
+      - ingenic,t33-riscv
 
   reg:
     maxItems: 1
 
   interrupts:
     maxItems: 1
-    description: Raised when the firmware writes the to-host mailbox
+    description:
+      Raised when the firmware writes the to-host mailbox. Without it the
+      driver polls the mailbox.
+
+  clocks:
+    maxItems: 1
+    description: The core's clock, where the SoC has a clock for it
 
   ingenic,ccu:
     $ref: /schemas/types.yaml#/definitions/phandle
@@ -62,7 +72,6 @@ properties:
 required:
   - compatible
   - reg
-  - interrupts
   - memory-region
 
 allOf:
