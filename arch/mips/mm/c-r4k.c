@@ -610,6 +610,14 @@ static void r4k_flush_cache_page(struct vm_area_struct *vma,
 {
 	struct flush_cache_page_args args;
 
+	/*
+	 * local_r4k_flush_cache_page() has nothing to do unless the dcache
+	 * aliases or the mapping is executable, so do not call the other
+	 * CPUs for it.
+	 */
+	if (!cpu_has_dc_aliases && !(vma->vm_flags & VM_EXEC))
+		return;
+
 	args.vma = vma;
 	args.addr = addr;
 	args.pfn = pfn;
