@@ -26004,6 +26004,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc2336.yaml
 F:	drivers/media/i2c/sc2336.c
 
+SMARTSENS SC2336P CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc2336p.yaml
+
 SMARTSENS SC4236 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
