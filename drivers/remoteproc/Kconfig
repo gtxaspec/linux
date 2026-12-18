@@ -66,13 +66,14 @@ config INGENIC_VPU_RPROC
 	  If unsure say N.
 
 config INGENIC_RISCV_RPROC
-	tristate "Ingenic A1 and T32 RISC-V coprocessor remoteproc support"
-	depends on MACH_A1 || MACH_T32 || COMPILE_TEST
+	tristate "Ingenic RISC-V coprocessor remoteproc support"
+	depends on MACH_A1 || MACH_T23 || MACH_T31 || MACH_T32 || MACH_T33 || \
+		   MACH_T40 || MACH_T41 || COMPILE_TEST
 	select MFD_SYSCON
 	help
 	  Say y or m here to load and run firmware on the RISC-V coprocessor
-	  of the Ingenic A1 and T32 SoCs, or to attach to the firmware the
-	  T32's boot loader has started.
+	  of the Ingenic camera SoCs that have one (A1, T23, T31, T32, T33, T40
+	  and T41), or to attach to the firmware the boot loader has started.
 
 	  The core is held in reset until the driver starts it, and talks to
 	  the host through a mailbox and shared memory. This driver can be
