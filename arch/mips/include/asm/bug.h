@@ -4,11 +4,12 @@
 
 #include <linux/compiler.h>
 #include <asm/sgidefs.h>
-
-#ifdef CONFIG_BUG
-
 #include <asm/break.h>
 
+/*
+ * BUG() and BUG_ON() trap whether or not CONFIG_BUG is set. The generic
+ * fallback used when it is off is an empty infinite loop that hangs silently.
+ */
 static inline void __noreturn BUG(void)
 {
 	__asm__ __volatile__("break %0" : : "i" (BRK_BUG));
@@ -36,8 +37,6 @@ static inline void  __BUG_ON(unsigned long condition)
 #define HAVE_ARCH_BUG_ON
 
 #endif /* _MIPS_ISA > _MIPS_ISA_MIPS1 */
-
-#endif
 
 #include <asm-generic/bug.h>
 
