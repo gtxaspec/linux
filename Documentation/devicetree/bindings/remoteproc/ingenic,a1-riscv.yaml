@@ -11,21 +11,29 @@ maintainers:
 
 description:
   Several Ingenic camera SoCs have a small RISC-V coprocessor next to the
-  XBurst cores. The A1's is an RV32IM core, the T23, T32 and T33 have the
-  Victory0 core. It runs from system memory (the T32 and T33 also from an
-  SRAM) and its control unit holds the reset entry address, a pair of
-  mailbox registers with an interrupt towards the host, a timer and the
-  memory attributes of the address ranges the core may access. The A1's core
-  is held in reset by a bit in the XBurst2 core control unit, the others'
-  by a bit in the control unit itself.
+  XBurst cores. There are three designs. The A1, T40 and T41 core is an RV32IM
+  with a data cache, started at the entry register and held in reset by a bit
+  of the XBurst2 core control unit. The Victory0 core of the T23, T32 and T33
+  starts at the vector base in the entry register plus 0x80 and is held by a
+  bit of its own control unit. The T31's core is smaller, with a control page
+  of an enable, a reset, a boot address and a mailbox register the host sets;
+  it has no interrupt towards the host and a SoC that hangs when the core
+  runs from DDR or spins, so its firmware is in its 16 KiB of SRAM and sleeps
+  in wfi. The others run from system memory (the T32 and T33 also from SRAM).
+  Their control unit has the entry address, a pair of mailbox registers with
+  an interrupt towards the host, a timer and the memory attributes of the
+  address ranges the core may access.
 
 properties:
   compatible:
     enum:
       - ingenic,a1-riscv
       - ingenic,t23-riscv
+      - ingenic,t31-riscv
       - ingenic,t32-riscv
       - ingenic,t33-riscv
+      - ingenic,t40-riscv
+      - ingenic,t41-riscv
 
   reg:
     maxItems: 1
@@ -33,8 +41,8 @@ properties:
   interrupts:
     maxItems: 1
     description:
-      Raised when the firmware writes the to-host mailbox. Without it the
-      driver polls the mailbox.
+      Raised when the firmware writes the to-host mailbox. Without it, as on
+      the T31 whose core has none, the driver polls the virtqueues.
 
   clocks:
     maxItems: 1
@@ -43,15 +51,23 @@ properties:
   ingenic,ccu:
     $ref: /schemas/types.yaml#/definitions/phandle
     description:
-      The A1's XBurst2 core control unit, a syscon, whose CFCR register
-      (offset 0xfe0) holds the coprocessor reset in bit 31.
+      The XBurst2 core control unit of the A1, T40 and T41, a syscon, whose
+      CFCR register (offset 0xfe0) holds the coprocessor reset in bit 31.
+
+  ingenic,opcr:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      The T31's CPM operating parameter register (OPCR), a syscon, whose bit
+      31 the driver sets while the core runs. With it clear the SoC corrupts
+      the shared data and hangs when the XBurst core idles in WAIT.
 
   memory-region:
     minItems: 1
     maxItems: 8
     description:
       Reserved memory regions of the coprocessor, with no-map. The first one
-      takes the firmware image and the core starts in it. The other regions
+      takes the firmware image and the core starts in it (on the T31 it is
+      the SRAM at 0x12210000). The other regions
       are for the data the host and the firmware share. A region named like
       a carveout of the firmware's resource table is used for it; the
       virtqueues and buffers of a vdev are the regions named vdev0vring0,
@@ -79,13 +95,27 @@ allOf:
       properties:
         compatible:
           contains:
-            const: ingenic,a1-riscv
+            enum:
+              - ingenic,a1-riscv
+              - ingenic,t40-riscv
+              - ingenic,t41-riscv
     then:
       required:
         - ingenic,ccu
     else:
       properties:
         ingenic,ccu: false
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: ingenic,t31-riscv
+    then:
+      required:
+        - ingenic,opcr
+    else:
+      properties:
+        ingenic,opcr: false
 
 additionalProperties: false
 
