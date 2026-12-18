@@ -48,6 +48,7 @@ struct guest_info {
 #define MIPS_CACHE_IC_F_DC	0x00000008	/* Ic can refill from D-cache */
 #define MIPS_IC_SNOOPS_REMOTE	0x00000010	/* Ic snoops remote stores */
 #define MIPS_CACHE_PINDEX	0x00000020	/* Physically indexed cache */
+#define MIPS_DC_HIT_OPS_GLOBAL	0x00000040	/* Dc hit ops reach other cores */
 
 struct cpuinfo_mips {
 	u64			asid_cache;

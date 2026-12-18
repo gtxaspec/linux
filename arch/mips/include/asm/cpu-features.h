@@ -277,6 +277,23 @@
 #endif
 #endif
 
+/*
+ * Hit-type D-cache operations reach the dirty lines of the other CPUs.  The
+ * D-caches of the cores are kept coherent and an address based writeback and
+ * invalidate issued on one core also writes back a line that is dirty in
+ * another core's D-cache, so such an operation does not have to be repeated
+ * on every CPU.  This says nothing about the I-cache: invalidating it on one
+ * core does not stop another core from executing instructions it has already
+ * fetched, so I-cache maintenance still needs the other CPUs to take part.
+ */
+#ifndef cpu_dcache_hit_ops_global
+#ifdef CONFIG_SMP
+#define cpu_dcache_hit_ops_global	(cpu_data[0].dcache.flags & MIPS_DC_HIT_OPS_GLOBAL)
+#else
+#define cpu_dcache_hit_ops_global	1
+#endif
+#endif
+
 #ifndef cpu_has_mips_1
 # define cpu_has_mips_1		(MIPS_ISA_REV < 6)
 #endif

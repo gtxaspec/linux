@@ -44,14 +44,17 @@
  *		active_mm must be checked before using user addresses, falling
  *		back to kmap.
  * R4K_INDEX -	Index based cache operations.
+ * R4K_HIT_DCACHE - Address based cache operations on the D-cache only, for
+ *		kernel addresses.
  */
 
 #define R4K_HIT		BIT(0)
 #define R4K_INDEX	BIT(1)
+#define R4K_HIT_DCACHE	BIT(2)
 
 /**
  * r4k_op_needs_ipi() - Decide if a cache op needs to be done on every core.
- * @type:	Type of cache operations (R4K_HIT or R4K_INDEX).
+ * @type:	Type of cache operations (R4K_HIT, R4K_INDEX or R4K_HIT_DCACHE).
  *
  * Decides whether a cache op needs to be performed on every core in the system.
  * This may change depending on the @type of cache operation, as well as the set
@@ -66,7 +69,11 @@
 static inline bool r4k_op_needs_ipi(unsigned int type)
 {
 	/* The MIPS Coherence Manager (CM) globalizes address-based cache ops */
-	if (type == R4K_HIT && mips_cm_present())
+	if ((type == R4K_HIT || type == R4K_HIT_DCACHE) && mips_cm_present())
+		return false;
+
+	/* Some cores globalize the hit-type D-cache ops on their own */
+	if (type == R4K_HIT_DCACHE && cpu_dcache_hit_ops_global)
 		return false;
 
 	/*
@@ -635,7 +642,7 @@ static void r4k_flush_data_cache_page(unsigned long addr)
 	if (in_atomic())
 		local_r4k_flush_data_cache_page((void *)addr);
 	else
-		r4k_on_each_cpu(R4K_HIT, local_r4k_flush_data_cache_page,
+		r4k_on_each_cpu(R4K_HIT_DCACHE, local_r4k_flush_data_cache_page,
 				(void *) addr);
 }
 
