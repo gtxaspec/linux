@@ -140,6 +140,16 @@ config VIDEO_GC5603
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc5603.
 
+config VIDEO_GC1084
+	tristate "GalaxyCore GC1084 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the GalaxyCore GC1084
+	  1 Mpixel 1-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called gc1084.
+
 config VIDEO_GC4023
 	tristate "GalaxyCore GC4023 sensor support"
 	select V4L2_CCI_I2C
