@@ -111,6 +111,11 @@
 			reg = <0x3c 0x10>;
 		};
 
+		opcr: power-ctrl@24 {
+			compatible = "syscon";
+			reg = <0x24 0x4>;
+		};
+
 		srbc: reset-controller@c4 {
 			compatible = "ingenic,t31-reset", "ingenic,t21-reset";
 			reg = <0xc4 0x4>;
@@ -630,6 +635,17 @@
 			#address-cells = <1>;
 			#size-cells = <0>;
 		};
+	};
+
+	riscv: remoteproc@12221000 {
+		compatible = "ingenic,t31-riscv";
+		reg = <0x12221000 0x100>;
+
+		ingenic,opcr = <&opcr>;
+
+		clocks = <&cgu T31_CLK_RISCV>;
+
+		status = "disabled";
 	};
 
 	ipu: ipu@13080000 {
