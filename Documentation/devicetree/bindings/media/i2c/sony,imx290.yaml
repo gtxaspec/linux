@@ -32,6 +32,7 @@ properties:
       - enum:
           - sony,imx290lqr # Colour
           - sony,imx290llr # Monochrome
+          - sony,imx307lqr # Colour
           - sony,imx327lqr # Colour
           - sony,imx462lqr # Colour
           - sony,imx462llr # Monochrome
