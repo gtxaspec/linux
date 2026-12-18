@@ -1324,6 +1324,16 @@ static void probe_pcache(void)
 	if (mips_cm_present())
 		c->icache.flags |= MIPS_IC_SNOOPS_REMOTE;
 
+	/*
+	 * The D-caches of the XBurst2 cores are coherent and a hit-type
+	 * writeback and invalidate reaches a line that is dirty in the other
+	 * core. The I-cache does not behave like that, see
+	 * cpu_dcache_hit_ops_global.
+	 */
+	if (current_cpu_type() == CPU_XBURST &&
+	    (c->processor_id & PRID_IMP_XBURST2_MASK) == PRID_IMP_XBURST2)
+		c->dcache.flags |= MIPS_DC_HIT_OPS_GLOBAL;
+
 	switch (current_cpu_type()) {
 	case CPU_20KC:
 		/*
