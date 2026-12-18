@@ -11,12 +11,14 @@
  */
 
 #include <linux/bits.h>
+#include <linux/clk.h>
 #include <linux/debugfs.h>
 #include <linux/dev_printk.h>
 #include <linux/device.h>
 #include <linux/elf.h>
 #include <linux/err.h>
 #include <linux/firmware.h>
+#include <linux/hrtimer.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
@@ -28,6 +30,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/remoteproc.h>
+#include <linux/workqueue.h>
 
 #include "remoteproc_internal.h"
 
@@ -85,6 +88,11 @@ static const struct ingenic_riscv_data a1_data = {
 	.pma_cfg = a1_pma_cfg,
 };
 
+/* The T23 and T33 cores are the T32's: the same block and start sequence */
+static const struct ingenic_riscv_data t23_data = {
+	.ccsr_init = 0x23,
+};
+
 static const struct ingenic_riscv_data t32_data = {
 	.ccsr_init = 0x23,
 	.num_pma = ARRAY_SIZE(t32_pma_adr),
@@ -97,12 +105,15 @@ struct ingenic_riscv {
 	struct rproc *rproc;
 	struct device *dev;
 	void __iomem *base;
+	struct clk *clk;
 	struct regmap *ccu;
 	struct rproc_mem_entry *fw_mem;
 	struct rproc_mem_entry *rsc_mem;
 	int irq;
 	u32 to_host;
 	unsigned long irqs;
+	struct hrtimer poll_timer;
+	struct work_struct poll_work;
 };
 
 static void ingenic_riscv_set_hold(struct ingenic_riscv *ar, bool hold)
@@ -125,6 +136,65 @@ static bool ingenic_riscv_is_held(struct ingenic_riscv *ar)
 		val = readl(ar->base + T32_HOLD);
 
 	return val & HOLD_STOP;
+}
+
+/*
+ * The firmware's to-host word reaches the host as an interrupt, or, where
+ * the devicetree gives none, by polling it.
+ */
+#define POLL_PERIOD_NS		(500 * NSEC_PER_USEC)
+
+static void ingenic_riscv_vq_all(struct ingenic_riscv *ar)
+{
+	int id;
+
+	for (id = 0; id < MAX_VQS; id++)
+		rproc_vq_interrupt(ar->rproc, id);
+}
+
+static enum hrtimer_restart ingenic_riscv_poll(struct hrtimer *timer)
+{
+	struct ingenic_riscv *ar = container_of(timer, struct ingenic_riscv,
+						poll_timer);
+	u32 val = readl(ar->base + TO_HOST);
+
+	if (val) {
+		writel(0, ar->base + TO_HOST);
+		ar->to_host = val;
+		ar->irqs++;
+		if (ar->rproc->table_ptr)
+			schedule_work(&ar->poll_work);
+	}
+
+	hrtimer_forward_now(timer, ns_to_ktime(POLL_PERIOD_NS));
+	return HRTIMER_RESTART;
+}
+
+static void ingenic_riscv_poll_work(struct work_struct *work)
+{
+	struct ingenic_riscv *ar = container_of(work, struct ingenic_riscv,
+						poll_work);
+
+	ingenic_riscv_vq_all(ar);
+}
+
+static void ingenic_riscv_notify_on(struct ingenic_riscv *ar)
+{
+	if (ar->irq > 0)
+		enable_irq(ar->irq);
+	else
+		hrtimer_start(&ar->poll_timer, ns_to_ktime(POLL_PERIOD_NS),
+			      HRTIMER_MODE_REL);
+}
+
+static void ingenic_riscv_notify_off(struct ingenic_riscv *ar)
+{
+	if (ar->irq > 0) {
+		disable_irq(ar->irq);
+	} else {
+		hrtimer_cancel(&ar->poll_timer);
+		cancel_work_sync(&ar->poll_work);
+	}
 }
 
 static int ingenic_riscv_mem_release(struct rproc *rproc,
@@ -293,7 +363,7 @@ static int ingenic_riscv_start(struct rproc *rproc)
 	/* what the last run left in the mailboxes, before the irq is armed */
 	writel(0, ar->base + FROM_HOST);
 	writel(0, ar->base + TO_HOST);
-	enable_irq(ar->irq);
+	ingenic_riscv_notify_on(ar);
 
 	return 0;
 }
@@ -308,7 +378,7 @@ static int ingenic_riscv_stop(struct rproc *rproc)
 	 * A to-host write still pending when the core is held leaves its level
 	 * interrupt asserted: keep it masked until the next start clears it.
 	 */
-	disable_irq(ar->irq);
+	ingenic_riscv_notify_off(ar);
 
 	/*
 	 * Holding the core while it is busy on the bus, in a cache write-back
@@ -331,7 +401,7 @@ static int ingenic_riscv_attach(struct rproc *rproc)
 
 	/* the boot loader's firmware may have left a to-host word behind */
 	writel(0, ar->base + TO_HOST);
-	enable_irq(ar->irq);
+	ingenic_riscv_notify_on(ar);
 
 	return 0;
 }
@@ -340,7 +410,7 @@ static int ingenic_riscv_detach(struct rproc *rproc)
 {
 	struct ingenic_riscv *ar = rproc->priv;
 
-	disable_irq(ar->irq);
+	ingenic_riscv_notify_off(ar);
 
 	return 0;
 }
@@ -386,10 +456,8 @@ static irqreturn_t ingenic_riscv_irq(int irq, void *data)
 static irqreturn_t ingenic_riscv_irq_thread(int irq, void *data)
 {
 	struct ingenic_riscv *ar = data;
-	int id;
 
-	for (id = 0; id < MAX_VQS; id++)
-		rproc_vq_interrupt(ar->rproc, id);
+	ingenic_riscv_vq_all(ar);
 
 	return IRQ_HANDLED;
 }
@@ -444,11 +512,20 @@ static int ingenic_riscv_probe(struct platform_device *pdev)
 					     "no core control unit\n");
 	}
 
-	irq = platform_get_irq(pdev, 0);
-	if (irq < 0)
+	ar->clk = devm_clk_get_optional_enabled(dev, NULL);
+	if (IS_ERR(ar->clk))
+		return dev_err_probe(dev, PTR_ERR(ar->clk), "no core clock\n");
+
+	hrtimer_setup(&ar->poll_timer, ingenic_riscv_poll, CLOCK_MONOTONIC,
+		      HRTIMER_MODE_REL);
+	INIT_WORK(&ar->poll_work, ingenic_riscv_poll_work);
+
+	irq = platform_get_irq_optional(pdev, 0);
+	if (irq == -EPROBE_DEFER)
 		return irq;
+	if (irq > 0)
+		irq_set_status_flags(irq, IRQ_NOAUTOEN);
 	ar->irq = irq;
-	irq_set_status_flags(irq, IRQ_NOAUTOEN);
 
 	/*
 	 * A core the boot loader has released runs its own firmware: attach to
@@ -459,10 +536,14 @@ static int ingenic_riscv_probe(struct platform_device *pdev)
 	else
 		rproc->state = RPROC_DETACHED;
 
-	ret = devm_request_threaded_irq(dev, irq, ingenic_riscv_irq,
-					ingenic_riscv_irq_thread, 0, dev_name(dev), ar);
-	if (ret)
-		return dev_err_probe(dev, ret, "cannot request the mailbox irq\n");
+	if (irq > 0) {
+		ret = devm_request_threaded_irq(dev, irq, ingenic_riscv_irq,
+						ingenic_riscv_irq_thread, 0,
+						dev_name(dev), ar);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "cannot request the mailbox irq\n");
+	}
 
 	ret = devm_rproc_add(dev, rproc);
 	if (ret)
@@ -476,7 +557,9 @@ static int ingenic_riscv_probe(struct platform_device *pdev)
 
 static const struct of_device_id ingenic_riscv_of_match[] = {
 	{ .compatible = "ingenic,a1-riscv", .data = &a1_data },
+	{ .compatible = "ingenic,t23-riscv", .data = &t23_data },
 	{ .compatible = "ingenic,t32-riscv", .data = &t32_data },
+	{ .compatible = "ingenic,t33-riscv", .data = &t32_data },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, ingenic_riscv_of_match);
