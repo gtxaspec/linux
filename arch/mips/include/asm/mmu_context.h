@@ -14,6 +14,7 @@
 #include <linux/errno.h>
 #include <linux/sched.h>
 #include <linux/mm_types.h>
+#include <linux/sched/isolation.h>
 #include <linux/smp.h>
 #include <linux/slab.h>
 
@@ -231,6 +232,28 @@ drop_mmu_context(struct mm_struct *mm)
 
 	local_irq_restore(flags);
 }
+
+#ifdef CONFIG_INGENIC_XBURST_MXU3
+#include <asm/cop2.h>
+
+/*
+ * A task that has used the MXU3 unit is limited to the CPUs that have it
+ * (CPU0 only on the T40), for the scheduler, sched_setaffinity() and cpusets.
+ */
+static inline const struct cpumask *
+task_cpu_possible_mask(struct task_struct *p)
+{
+	return xburst_mxu3_task_cpus(p, cpu_possible_mask);
+}
+
+#define task_cpu_possible_mask	task_cpu_possible_mask
+
+static inline const struct cpumask *
+task_cpu_fallback_mask(struct task_struct *p)
+{
+	return xburst_mxu3_task_cpus(p, housekeeping_cpumask(HK_TYPE_DOMAIN));
+}
+#endif
 
 #include <asm-generic/mmu_context.h>
 
