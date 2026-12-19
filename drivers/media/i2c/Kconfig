@@ -1228,6 +1228,16 @@ config VIDEO_SC2235
 	  To compile this driver as a module, choose M here: the
 	  module will be called sc2235.
 
+config VIDEO_SC2300
+	tristate "SmartSens SC2300 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SmartSens SC2300
+	  2 Mpixel parallel (DVP) camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called sc2300.
+
 config VIDEO_SC4336P
 	tristate "SmartSens SC4336P sensor support"
 	select V4L2_CCI_I2C
