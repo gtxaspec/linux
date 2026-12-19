@@ -707,6 +707,29 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 		},
 	},
 
+	[T23_CLK_VPLL] = {
+		"vpll", CGU_CLK_PLL,
+		.parents = { T23_CLK_EXCLK, -1, -1, -1 },
+		.pll = {
+			.reg = CGU_REG_VPLL,
+			.rate_multiplier = 1,
+			.m_shift = 20,
+			.m_bits = 12,
+			.m_offset = 0,
+			.n_shift = 14,
+			.n_bits = 6,
+			.n_offset = 0,
+			.od_shift = 11,
+			.od_bits = 3,
+			.od_max = 7,
+			.od_encoding = t31_pll_od_encoding,
+			.bypass_reg = CGU_REG_VPLL,
+			.bypass_bit = -1,
+			.enable_bit = 0,
+			.stable_bit = 3,
+		},
+	},
+
 	/* Custom (SoC-specific) OTG PHY */
 
 	[T23_CLK_OTGPHY] = {
@@ -871,7 +894,7 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 
 	[T23_CLK_CIM] = {
 		"cim", CGU_CLK_MUX | CGU_CLK_DIV,
-		.parents = { T23_CLK_SCLKA, T23_CLK_MPLL, -1, -1 },
+		.parents = { T23_CLK_SCLKA, T23_CLK_MPLL, T23_CLK_VPLL, -1 },
 		.mux = { CGU_REG_CIMCDR, 30, 2 },
 		.div = { CGU_REG_CIMCDR, 0, 1, 8, 29, 28, 27 },
 	},
