@@ -26289,6 +26289,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/soi,jxk04.yaml
+F:	drivers/media/i2c/jxk04.c
 
 SOI JXQ03 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
