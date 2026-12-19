@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Driver for the SOI JXH62 1280x720 RAW10 DVP image sensor
+ * Driver for the SOI JXH62 1280x720 RAW10 DVP and MIPI CSI-2 image sensor
  *
  * The register sequence and the analogue gain steps are those of the
  * sensor vendor's driver. Analogue gain is exposed in linear Q10 units
@@ -50,10 +50,7 @@
 #define JXH62_HEIGHT			720
 #define JXH62_MBUS_CODE			MEDIA_BUS_FMT_SBGGR10_1X10
 #define JXH62_XCLK_FREQ			(24 * HZ_PER_MHZ)
-#define JXH62_PIXEL_RATE		(36000 * HZ_PER_KHZ)
-#define JXH62_HTS			1600
-#define JXH62_VTS_MIN			750
-#define JXH62_VTS_DEF			900
+#define JXH62_LINK_FREQ		400000000
 #define JXH62_VTS_MAX			0xffff
 #define JXH62_EXPOSURE_MIN		2
 #define JXH62_EXPOSURE_MARGIN		4
@@ -68,7 +65,7 @@
 #define JXH62_GAIN_MAX			31744
 
 /* 720p, 24 MHz xclk, 36 MHz pixel clock, 25 fps */
-static const struct cci_reg_sequence jxh62_regs_a[] = {
+static const struct cci_reg_sequence jxh62_dvp_regs_a[] = {
 	{ CCI_REG8(0x12), 0x40 },
 	{ CCI_REG8(0x0e), 0x11 },
 	{ CCI_REG8(0x0f), 0x00 },
@@ -142,10 +139,139 @@ static const struct cci_reg_sequence jxh62_regs_a[] = {
 };
 
 /* After a 500 ms settle */
-static const struct cci_reg_sequence jxh62_regs_b[] = {
+static const struct cci_reg_sequence jxh62_dvp_regs_b[] = {
 	{ CCI_REG8(0x47), 0x47 },
 	{ CCI_REG8(0x47), 0x44 },
 	{ CCI_REG8(0x1f), 0x21 },
+};
+
+/* One lane, 24 MHz xclk, 800 Mbit/s, 43.2 MHz pixel clock, 25 fps */
+static const struct cci_reg_sequence jxh62_csi2_regs_a[] = {
+	{ CCI_REG8(0x12), 0x40 },
+	{ CCI_REG8(0x0e), 0x11 },
+	{ CCI_REG8(0x0f), 0x09 },
+	{ CCI_REG8(0x10), 0x24 },
+	{ CCI_REG8(0x11), 0x80 },
+	{ CCI_REG8(0x19), 0x68 },
+	{ CCI_REG8(0x20), 0x00 },
+	{ CCI_REG8(0x21), 0x09 },
+	{ CCI_REG8(0x22), 0xee },
+	{ CCI_REG8(0x23), 0x02 },
+	{ CCI_REG8(0x24), 0x00 },
+	{ CCI_REG8(0x25), 0xd0 },
+	{ CCI_REG8(0x26), 0x25 },
+	{ CCI_REG8(0x27), 0x94 },
+	{ CCI_REG8(0x28), 0x15 },
+	{ CCI_REG8(0x29), 0x02 },
+	{ CCI_REG8(0x2a), 0x43 },
+	{ CCI_REG8(0x2b), 0x21 },
+	{ CCI_REG8(0x2c), 0x08 },
+	{ CCI_REG8(0x2d), 0x01 },
+	{ CCI_REG8(0x2e), 0xbb },
+	{ CCI_REG8(0x2f), 0xc0 },
+	{ CCI_REG8(0x41), 0x88 },
+	{ CCI_REG8(0x42), 0x12 },
+	{ CCI_REG8(0x39), 0x90 },
+	{ CCI_REG8(0x1d), 0x00 },
+	{ CCI_REG8(0x1e), 0x04 },
+	{ CCI_REG8(0x7a), 0x4c },
+	{ CCI_REG8(0x70), 0x89 },
+	{ CCI_REG8(0x71), 0x8a },
+	{ CCI_REG8(0x72), 0x48 },
+	{ CCI_REG8(0x73), 0x43 },
+	{ CCI_REG8(0x74), 0x52 },
+	{ CCI_REG8(0x75), 0x2b },
+	{ CCI_REG8(0x76), 0x40 },
+	{ CCI_REG8(0x77), 0x06 },
+	{ CCI_REG8(0x78), 0x20 },
+	{ CCI_REG8(0x66), 0x38 },
+	{ CCI_REG8(0x1f), 0x00 },
+	{ CCI_REG8(0x30), 0x98 },
+	{ CCI_REG8(0x31), 0x0e },
+	{ CCI_REG8(0x32), 0xf0 },
+	{ CCI_REG8(0x33), 0x0e },
+	{ CCI_REG8(0x34), 0x2c },
+	{ CCI_REG8(0x35), 0xa3 },
+	{ CCI_REG8(0x38), 0x40 },
+	{ CCI_REG8(0x3a), 0x08 },
+	{ CCI_REG8(0x56), 0x02 },
+	{ CCI_REG8(0x60), 0x01 },
+	{ CCI_REG8(0x0d), 0x50 },
+	{ CCI_REG8(0x57), 0x80 },
+	{ CCI_REG8(0x58), 0x33 },
+	{ CCI_REG8(0x5a), 0x04 },
+	{ CCI_REG8(0x5b), 0xb6 },
+	{ CCI_REG8(0x5c), 0x08 },
+	{ CCI_REG8(0x5d), 0x67 },
+	{ CCI_REG8(0x5e), 0x04 },
+	{ CCI_REG8(0x5f), 0x08 },
+	{ CCI_REG8(0x66), 0x28 },
+	{ CCI_REG8(0x67), 0xf8 },
+	{ CCI_REG8(0x68), 0x00 },
+	{ CCI_REG8(0x69), 0x74 },
+	{ CCI_REG8(0x6a), 0x1f },
+	{ CCI_REG8(0x63), 0x80 },
+	{ CCI_REG8(0x6c), 0xc0 },
+	{ CCI_REG8(0x6e), 0x5c },
+	{ CCI_REG8(0x82), 0x01 },
+	{ CCI_REG8(0x0c), 0x00 },
+	{ CCI_REG8(0x46), 0xc2 },
+	{ CCI_REG8(0x48), 0x7e },
+	{ CCI_REG8(0x62), 0x40 },
+	{ CCI_REG8(0x7d), 0x57 },
+	{ CCI_REG8(0x7e), 0x28 },
+	{ CCI_REG8(0x80), 0x00 },
+	{ CCI_REG8(0x4a), 0x05 },
+	{ CCI_REG8(0x49), 0x10 },
+	{ CCI_REG8(0x13), 0x81 },
+	{ CCI_REG8(0x59), 0x97 },
+	{ CCI_REG8(0x12), 0x00 },
+};
+
+static const struct cci_reg_sequence jxh62_csi2_regs_b[] = {
+	{ CCI_REG8(0x47), 0x47 },
+	{ CCI_REG8(0x47), 0x44 },
+	{ CCI_REG8(0x1f), 0x01 },
+};
+
+static const s64 jxh62_link_freqs[] = { JXH62_LINK_FREQ };
+
+/* What differs between the buses the sensor can be wired to */
+struct jxh62_mode {
+	const struct cci_reg_sequence *regs_a;
+	unsigned int num_a;
+	const struct cci_reg_sequence *regs_b;
+	unsigned int num_b;
+	unsigned int settle_ms;
+	u32 pixel_rate;
+	u32 hts;
+	u32 vts_min;
+	u32 vts_def;
+	bool csi2;
+};
+
+static const struct jxh62_mode jxh62_dvp_mode = {
+	.regs_a = jxh62_dvp_regs_a,
+	.num_a = ARRAY_SIZE(jxh62_dvp_regs_a),
+	.regs_b = jxh62_dvp_regs_b,
+	.num_b = ARRAY_SIZE(jxh62_dvp_regs_b),
+	.settle_ms = 500,
+	.pixel_rate = 36000000,
+	.hts = 1600,
+	.vts_min = 750,
+	.vts_def = 900,
+};
+
+static const struct jxh62_mode jxh62_csi2_mode = {
+	.regs_a = jxh62_csi2_regs_a,
+	.num_a = ARRAY_SIZE(jxh62_csi2_regs_a),
+	.regs_b = jxh62_csi2_regs_b,
+	.num_b = ARRAY_SIZE(jxh62_csi2_regs_b),
+	.pixel_rate = 43200000,
+	.hts = 2304,
+	.vts_min = 625,
+	.vts_def = 750,
+	.csi2 = true,
 };
 
 static const char * const jxh62_supply_names[] = {
@@ -156,6 +282,7 @@ static const char * const jxh62_supply_names[] = {
 
 struct jxh62 {
 	struct device *dev;
+	const struct jxh62_mode *mode;
 	struct v4l2_subdev sd;
 	struct media_pad pad;
 	struct regmap *regmap;
@@ -274,27 +401,36 @@ static int jxh62_init_controls(struct jxh62 *jxh62)
 
 	v4l2_ctrl_handler_init(hdl, 8);
 
-	v4l2_ctrl_new_std(hdl, NULL, V4L2_CID_PIXEL_RATE, JXH62_PIXEL_RATE,
-			  JXH62_PIXEL_RATE, 1, JXH62_PIXEL_RATE);
+	if (jxh62->mode->csi2) {
+		struct v4l2_ctrl *link_freq;
+
+		link_freq = v4l2_ctrl_new_int_menu(hdl, NULL, V4L2_CID_LINK_FREQ,
+						   0, 0, jxh62_link_freqs);
+		if (link_freq)
+			link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
+	}
+
+	v4l2_ctrl_new_std(hdl, NULL, V4L2_CID_PIXEL_RATE, jxh62->mode->pixel_rate,
+			  jxh62->mode->pixel_rate, 1, jxh62->mode->pixel_rate);
 
 	ctrl = v4l2_ctrl_new_std(hdl, &jxh62_ctrl_ops, V4L2_CID_HBLANK,
-				 JXH62_HTS - JXH62_WIDTH,
-				 JXH62_HTS - JXH62_WIDTH, 1,
-				 JXH62_HTS - JXH62_WIDTH);
+				 jxh62->mode->hts - JXH62_WIDTH,
+				 jxh62->mode->hts - JXH62_WIDTH, 1,
+				 jxh62->mode->hts - JXH62_WIDTH);
 	if (ctrl)
 		ctrl->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
 	jxh62->vblank = v4l2_ctrl_new_std(hdl, &jxh62_ctrl_ops, V4L2_CID_VBLANK,
-					  JXH62_VTS_MIN - JXH62_HEIGHT,
+					  jxh62->mode->vts_min - JXH62_HEIGHT,
 					  JXH62_VTS_MAX - JXH62_HEIGHT, 1,
-					  JXH62_VTS_DEF - JXH62_HEIGHT);
+					  jxh62->mode->vts_def - JXH62_HEIGHT);
 
 	jxh62->exposure = v4l2_ctrl_new_std(hdl, &jxh62_ctrl_ops,
 					    V4L2_CID_EXPOSURE,
 					    JXH62_EXPOSURE_MIN,
-					    JXH62_VTS_DEF - JXH62_EXPOSURE_MARGIN,
+					    jxh62->mode->vts_def - JXH62_EXPOSURE_MARGIN,
 					    1,
-					    JXH62_VTS_DEF - JXH62_EXPOSURE_MARGIN);
+					    jxh62->mode->vts_def - JXH62_EXPOSURE_MARGIN);
 
 	v4l2_ctrl_new_std(hdl, &jxh62_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
 			  JXH62_GAIN_UNITY, JXH62_GAIN_MAX, 1, JXH62_GAIN_UNITY);
@@ -394,15 +530,16 @@ static int jxh62_enable_streams(struct v4l2_subdev *sd,
 	if (ret < 0)
 		return ret;
 
-	ret = cci_multi_reg_write(jxh62->regmap, jxh62_regs_a,
-				  ARRAY_SIZE(jxh62_regs_a), NULL);
+	ret = cci_multi_reg_write(jxh62->regmap, jxh62->mode->regs_a,
+				  jxh62->mode->num_a, NULL);
 	if (ret)
 		goto err_put;
 
-	msleep(500);
+	if (jxh62->mode->settle_ms)
+		msleep(jxh62->mode->settle_ms);
 
-	ret = cci_multi_reg_write(jxh62->regmap, jxh62_regs_b,
-				  ARRAY_SIZE(jxh62_regs_b), NULL);
+	ret = cci_multi_reg_write(jxh62->regmap, jxh62->mode->regs_b,
+				  jxh62->mode->num_b, NULL);
 	if (ret)
 		goto err_put;
 
@@ -542,7 +679,7 @@ static const struct v4l2_subdev_internal_ops jxh62_internal_ops = {
 
 static int jxh62_check_endpoint(struct jxh62 *jxh62)
 {
-	struct v4l2_fwnode_endpoint ep = { .bus_type = V4L2_MBUS_PARALLEL };
+	struct v4l2_fwnode_endpoint ep = { .bus_type = V4L2_MBUS_UNKNOWN };
 	struct fwnode_handle *handle;
 	int ret = 0;
 
@@ -553,15 +690,36 @@ static int jxh62_check_endpoint(struct jxh62 *jxh62)
 		return dev_err_probe(jxh62->dev, -EINVAL,
 				     "missing endpoint node\n");
 
-	ret = v4l2_fwnode_endpoint_parse(handle, &ep);
+	ret = v4l2_fwnode_endpoint_alloc_parse(handle, &ep);
 	fwnode_handle_put(handle);
 	if (ret)
 		return dev_err_probe(jxh62->dev, ret,
 				     "failed to parse endpoint\n");
 
-	if (ep.bus.parallel.bus_width != 10)
-		ret = dev_err_probe(jxh62->dev, -EINVAL,
-				    "bus-width must be 10\n");
+	switch (ep.bus_type) {
+	case V4L2_MBUS_CSI2_DPHY:
+		jxh62->mode = &jxh62_csi2_mode;
+		if (ep.bus.mipi_csi2.num_data_lanes != 1)
+			ret = dev_err_probe(jxh62->dev, -EINVAL,
+					    "only 1 data lane is supported\n");
+		else if (ep.nr_of_link_frequencies != 1 ||
+			 ep.link_frequencies[0] != JXH62_LINK_FREQ)
+			ret = dev_err_probe(jxh62->dev, -EINVAL,
+					    "link-frequencies must be <%u>\n",
+					    JXH62_LINK_FREQ);
+		break;
+	case V4L2_MBUS_PARALLEL:
+		jxh62->mode = &jxh62_dvp_mode;
+		if (ep.bus.parallel.bus_width != 10)
+			ret = dev_err_probe(jxh62->dev, -EINVAL,
+					    "bus-width must be 10\n");
+		break;
+	default:
+		ret = dev_err_probe(jxh62->dev, -EINVAL, "unsupported bus type\n");
+		break;
+	}
+
+	v4l2_fwnode_endpoint_free(&ep);
 
 	return ret;
 }
