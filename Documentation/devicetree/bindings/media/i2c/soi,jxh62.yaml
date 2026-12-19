@@ -4,14 +4,14 @@
 $id: http://devicetree.org/schemas/media/i2c/soi,jxh62.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: SOI JXH62 1M Pixel parallel (DVP) sensor
+title: SOI JXH62 1M Pixel parallel (DVP) or MIPI CSI-2 sensor
 
 maintainers:
   - gtxaspec <gtxent@gmail.com>
 
 description:
   The JXH62 is a 1280x720 raw image sensor with a 10-bit parallel (DVP)
-  output and an I2C control bus. The analogue gain control of the driver is
+  or a one-lane MIPI CSI-2 output and an I2C control bus. The analogue gain control of the driver is
   in linear Q10 units, 1024 being a gain of 1.0.
 
 allOf:
@@ -55,14 +55,34 @@ properties:
 
         properties:
           bus-type:
-            const: 5
+            enum: [4, 5]
 
           bus-width:
             const: 10
 
+          data-lanes:
+            items:
+              - const: 1
+
+          link-frequencies:
+            items:
+              - const: 400000000
+
         required:
           - bus-type
-          - bus-width
+
+        allOf:
+          - if:
+              properties:
+                bus-type:
+                  const: 4
+            then:
+              required:
+                - data-lanes
+                - link-frequencies
+            else:
+              required:
+                - bus-width
 
     required:
       - endpoint
