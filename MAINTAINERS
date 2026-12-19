@@ -26273,6 +26273,12 @@ F:	drivers/infiniband/sw/rxe/
 F:	include/uapi/rdma/rdma_user_rxe.h
 F:	tools/testing/selftests/rdma/rxe*
 
+PIXART PS5260 CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/pixart,ps5260.yaml
+
 PIXART PS5250 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
