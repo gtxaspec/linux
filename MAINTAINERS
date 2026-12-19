@@ -26278,6 +26278,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/pixart,ps5260.yaml
+F:	drivers/media/i2c/ps5260.c
 
 PIXART PS5250 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
