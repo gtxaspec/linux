@@ -26284,6 +26284,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/soi,jxf23.yaml
 F:	drivers/media/i2c/jxf23.c
 
+SOI JXQ03 CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/soi,jxq03.yaml
+
 SOI JXQ03P CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
