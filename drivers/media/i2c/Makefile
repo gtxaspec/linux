@@ -51,6 +51,7 @@ obj-$(CONFIG_VIDEO_GC2083) += gc2083.o
 obj-$(CONFIG_VIDEO_GC4653) += gc4653.o
 obj-$(CONFIG_VIDEO_GC5613) += gc5613.o
 obj-$(CONFIG_VIDEO_JXF23) += jxf23.o
+obj-$(CONFIG_VIDEO_JXH62) += jxh62.o
 obj-$(CONFIG_VIDEO_JXF22) += jxf22.o
 obj-$(CONFIG_VIDEO_OV2735B) += ov2735b.o
 obj-$(CONFIG_VIDEO_OV9712) += ov9712.o
