@@ -4,7 +4,7 @@
 $id: http://devicetree.org/schemas/media/i2c/soi,jxf37.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: SOI JXF37 2 M Pixel MIPI CSI-2 sensor
+title: SOI JXF37 2 M Pixel MIPI CSI-2 or parallel (DVP) sensor
 
 maintainers:
   - gtxaspec <gtxent@gmail.com>
@@ -54,6 +54,12 @@ properties:
         unevaluatedProperties: false
 
         properties:
+          bus-type:
+            enum: [4, 5]
+
+          bus-width:
+            const: 10
+
           data-lanes:
             items:
               - const: 1
@@ -64,8 +70,20 @@ properties:
               - const: 324000000
 
         required:
-          - data-lanes
-          - link-frequencies
+          - bus-type
+
+        allOf:
+          - if:
+              properties:
+                bus-type:
+                  const: 4
+            then:
+              required:
+                - data-lanes
+                - link-frequencies
+            else:
+              required:
+                - bus-width
 
     required:
       - endpoint
@@ -96,6 +114,7 @@ examples:
 
             port {
                 endpoint {
+                    bus-type = <4>;
                     data-lanes = <1 2>;
                     link-frequencies = /bits/ 64 <324000000>;
                     remote-endpoint = <&csi_in>;
