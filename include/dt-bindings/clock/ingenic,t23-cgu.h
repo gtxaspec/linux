@@ -72,4 +72,5 @@
 #define T23_CLK_I2S_MUX		56
 #define T23_CLK_SSI_DIV2	57
 #define T23_CLK_SSI_SEL		58
+#define T23_CLK_VPLL		59
 #endif /* __DT_BINDINGS_CLOCK_T23_CGU_H__ */
