@@ -26116,6 +26116,12 @@ S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc301iot.yaml
 F:	drivers/media/i2c/sc301iot.c
 
+SMARTSENS SC2235 CAMERA SENSOR DRIVER
+M:	gtxaspec <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/i2c/smartsens,sc2235.yaml
+
 SMARTSENS SC4236 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
