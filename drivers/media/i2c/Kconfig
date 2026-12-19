@@ -1218,12 +1218,22 @@ config VIDEO_JXF37
 	  To compile this driver as a module, choose M here: the
 	  module will be called jxf37.
 
+config VIDEO_SC2235
+	tristate "SmartSens SC2235 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SmartSens SC2235
+	  2 Mpixel parallel (DVP) camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called sc2235.
+
 config VIDEO_SC4336P
 	tristate "SmartSens SC4336P sensor support"
 	select V4L2_CCI_I2C
 	help
 	  This is a Video4Linux2 sensor driver for the SmartSens SC4336P
-	  4 Mpixel 2-lane MIPI CSI-2 camera.
+	  4 Mpixel parallel (DVP) camera.
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called sc4336p.
