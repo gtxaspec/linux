@@ -105,7 +105,7 @@ config VIDEO_GC2053
 	select V4L2_CCI_I2C
 	help
 	  This is a Video4Linux2 sensor driver for the GalaxyCore GC2053
-	  2 Mpixel 2-lane MIPI CSI-2 camera.
+	  2 Mpixel 2-lane MIPI CSI-2 or parallel (DVP) camera.
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called gc2053.
@@ -1223,7 +1223,7 @@ config VIDEO_JXF37
 	select V4L2_CCI_I2C
 	help
 	  This is a Video4Linux2 sensor driver for the SOI JXF37
-	  2 Mpixel 2-lane MIPI CSI-2 camera.
+	  2 Mpixel 2-lane MIPI CSI-2 or parallel (DVP) camera.
 
 	  To compile this driver as a module, choose M here: the
 	  module will be called jxf37.
