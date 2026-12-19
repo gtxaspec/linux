@@ -34,6 +34,7 @@
 #include <linux/firmware.h>
 #include <linux/hrtimer.h>
 #include <linux/interrupt.h>
+#include <linux/ktime.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/mfd/syscon.h>
@@ -163,6 +164,7 @@ struct ingenic_riscv {
 	int irq;
 	u32 to_host;
 	unsigned long irqs;
+	ktime_t busy_until;
 	struct hrtimer poll_timer;
 	struct work_struct poll_work;
 };
@@ -197,16 +199,24 @@ static bool ingenic_riscv_is_held(struct ingenic_riscv *ar)
 
 /*
  * The firmware's to-host word reaches the host as an interrupt, or, where
- * the devicetree gives none, by polling it.
+ * the devicetree gives none, by polling it. A core that is quiet is looked
+ * at every poll_idle_us; for BUSY_NS after a kick or a message from the
+ * core, every POLL_FAST_NS, which is the latency of a round trip.
  */
-#define POLL_PERIOD_NS		(500 * NSEC_PER_USEC)
+#define POLL_FAST_NS		(200 * NSEC_PER_USEC)
+#define BUSY_NS			(10 * NSEC_PER_MSEC)
+
+static unsigned int poll_idle_us = 4000;
+module_param(poll_idle_us, uint, 0644);
+MODULE_PARM_DESC(poll_idle_us, "Period of the mailbox poll of an idle core, in microseconds");
 
 static void ingenic_riscv_vq_all(struct ingenic_riscv *ar)
 {
 	int id;
 
 	for (id = 0; id < MAX_VQS; id++)
-		rproc_vq_interrupt(ar->rproc, id);
+		if (rproc_vq_interrupt(ar->rproc, id) == IRQ_HANDLED)
+			ar->busy_until = ktime_add_ns(ktime_get(), BUSY_NS);
 }
 
 static enum hrtimer_restart ingenic_riscv_poll(struct hrtimer *timer)
@@ -229,7 +239,9 @@ static enum hrtimer_restart ingenic_riscv_poll(struct hrtimer *timer)
 			schedule_work(&ar->poll_work);
 	}
 
-	hrtimer_forward_now(timer, ns_to_ktime(POLL_PERIOD_NS));
+	hrtimer_forward_now(timer, ktime_get() < ar->busy_until ?
+			    ns_to_ktime(POLL_FAST_NS) :
+			    ns_to_ktime((u64)poll_idle_us * NSEC_PER_USEC));
 	return HRTIMER_RESTART;
 }
 
@@ -260,7 +272,7 @@ static void ingenic_riscv_notify_on(struct ingenic_riscv *ar)
 	if (ar->irq > 0)
 		enable_irq(ar->irq);
 	else
-		hrtimer_start(&ar->poll_timer, ns_to_ktime(POLL_PERIOD_NS),
+		hrtimer_start(&ar->poll_timer, ns_to_ktime(POLL_FAST_NS),
 			      HRTIMER_MODE_REL);
 }
 
@@ -568,6 +580,13 @@ static void ingenic_riscv_kick(struct rproc *rproc, int vqid)
 		writel(1, ar->base + T31_MBOX);
 	else
 		writel(vqid, ar->base + FROM_HOST);
+
+	/* the answer comes soon: look for it often, from now */
+	if (ar->irq <= 0) {
+		ar->busy_until = ktime_add_ns(ktime_get(), BUSY_NS);
+		hrtimer_start(&ar->poll_timer, ns_to_ktime(POLL_FAST_NS),
+			      HRTIMER_MODE_REL);
+	}
 }
 
 static irqreturn_t ingenic_riscv_irq(int irq, void *data)
