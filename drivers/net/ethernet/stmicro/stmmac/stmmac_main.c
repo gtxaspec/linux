@@ -8018,6 +8018,14 @@ struct plat_stmmacenet_data *stmmac_plat_dat_alloc(struct device *dev)
 }
 EXPORT_SYMBOL_GPL(stmmac_plat_dat_alloc);
 
+/* A platform ring size of 0 selects the default; anything else must pass the
+ * same checks as ethtool -G.
+ */
+static bool stmmac_ring_size_valid(u32 size, u32 min, u32 max)
+{
+	return size >= min && size <= max && is_power_of_2(size);
+}
+
 static int __stmmac_dvr_probe(struct device *device,
 			      struct plat_stmmacenet_data *plat_dat,
 			      struct stmmac_resources *res)
@@ -8058,6 +8066,12 @@ static int __stmmac_dvr_probe(struct device *device,
 	stmmac_set_ethtool_ops(ndev);
 	priv->pause_time = pause;
 	priv->plat = plat_dat;
+	if (stmmac_ring_size_valid(plat_dat->dma_rx_size, DMA_MIN_RX_SIZE,
+				   DMA_MAX_RX_SIZE))
+		priv->dma_conf.dma_rx_size = plat_dat->dma_rx_size;
+	if (stmmac_ring_size_valid(plat_dat->dma_tx_size, DMA_MIN_TX_SIZE,
+				   DMA_MAX_TX_SIZE))
+		priv->dma_conf.dma_tx_size = plat_dat->dma_tx_size;
 	priv->ioaddr = res->addr;
 	priv->dev->base_addr = (unsigned long)res->addr;
 	priv->plat->dma_cfg->multi_msi_en =

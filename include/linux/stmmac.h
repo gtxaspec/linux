@@ -265,6 +265,11 @@ struct plat_stmmacenet_data {
 	int unicast_filter_entries;
 	int tx_fifo_size;
 	int rx_fifo_size;
+	/* Initial descriptor ring sizes, 0 for the core default. Both can be
+	 * changed later with ethtool -G.
+	 */
+	u32 dma_rx_size;
+	u32 dma_tx_size;
 	u8 host_dma_width;
 	u8 rx_queues_to_use;
 	u8 tx_queues_to_use;
