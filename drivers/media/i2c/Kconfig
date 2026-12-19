@@ -1258,6 +1258,16 @@ config VIDEO_SC1235
 	  To compile this driver as a module, choose M here: the
 	  module will be called sc1235.
 
+config VIDEO_JXH63P
+	tristate "SOI JXH63P sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SOI JXH63P
+	  1 Mpixel 1-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called jxh63p.
+
 config VIDEO_SC4336P
 	tristate "SmartSens SC4336P sensor support"
 	select V4L2_CCI_I2C
