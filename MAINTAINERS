@@ -26257,6 +26257,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/soi,jxq03p.yaml
+F:	drivers/media/i2c/jxq03p.c
 
 SOFTLOGIC 6x10 MPEG CODEC
 M:	Bluecherry Maintainers <maintainers@bluecherrydvr.com>
