@@ -69,6 +69,8 @@
 #define MACPHYC_RX_DELAY_PS_MAX		2496
 #define MACPHYC_RX_DELAY_PS_MIN		20
 
+#define INGENIC_MAC_RING_SIZE		128
+
 enum ingenic_mac_version {
 	ID_JZ4775,
 	ID_X1000,
@@ -364,6 +366,13 @@ static int ingenic_mac_probe(struct platform_device *pdev)
 
 		plat_dat->fix_mac_speed = a1_mac_fix_speed;
 	}
+
+	/* 512 entries need order 2 descriptor blocks and 2 MiB of RX pages,
+	 * which fails on small cameras with fragmented memory. 128 cover about
+	 * 15 ms of full size frames at 100 Mbit/s.
+	 */
+	plat_dat->dma_rx_size = INGENIC_MAC_RING_SIZE;
+	plat_dat->dma_tx_size = INGENIC_MAC_RING_SIZE;
 
 	plat_dat->bsp_priv = mac;
 	plat_dat->set_phy_intf_sel = ingenic_set_phy_intf_sel;
