@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Driver for the SOI JXF37 1920x1080 RAW10 MIPI CSI-2 image sensor
+ * Driver for the SOI JXF37 1920x1080 RAW10 MIPI CSI-2 and parallel (DVP) image sensor
  *
  * The register sequence and the analogue gain steps are those of the
  * sensor vendor's driver. Analogue gain is exposed in linear Q10 units
@@ -54,13 +54,8 @@
 #define JXF37_MBUS_CODE		MEDIA_BUS_FMT_SBGGR10_1X10
 #define JXF37_MBUS_CODE_VFLIP		MEDIA_BUS_FMT_SGRBG10_1X10
 #define JXF37_XCLK_FREQ		(24 * HZ_PER_MHZ)
-/* Two lanes at 648 Mbit/s carry 129.6 Mpixel/s of RAW10 */
 #define JXF37_LINK_FREQ		324000000
-#define JXF37_PIXEL_RATE		129600000
-#define JXF37_HTS			3456
 /* The vendor sequence leaves 1500 lines of 3456 pixel clocks (25 fps); 1250 is 30 fps */
-#define JXF37_VTS_MIN			1250
-#define JXF37_VTS_DEF			1500
 #define JXF37_VTS_MAX			0xffff
 #define JXF37_EXPOSURE_MIN		2
 #define JXF37_EXPOSURE_MARGIN		4
@@ -155,7 +150,7 @@ static const struct jxf37_gain jxf37_gains[] = {
 };
 
 /* 2 lanes, 24 MHz xclk, 648 Mbit/s per lane, 129.6 MHz pixel clock */
-static const struct cci_reg_sequence jxf37_1920x1080_regs[] = {
+static const struct cci_reg_sequence jxf37_csi2_regs[] = {
 	{ CCI_REG8(0x48), 0x8a },
 	{ CCI_REG8(0x48), 0x0a },
 	{ CCI_REG8(0x0e), 0x11 },
@@ -264,7 +259,137 @@ static const struct cci_reg_sequence jxf37_1920x1080_regs[] = {
 	{ CCI_REG8(0x48), 0x0a },
 };
 
+/* Parallel bus, 24 MHz xclk, 86.4 MHz pixel clock, 25 fps */
+static const struct cci_reg_sequence jxf37_dvp_regs[] = {
+	{ CCI_REG8(0x48), 0x85 },
+	{ CCI_REG8(0x48), 0x05 },
+	{ CCI_REG8(0x0e), 0x11 },
+	{ CCI_REG8(0x0f), 0x14 },
+	{ CCI_REG8(0x10), 0x48 },
+	{ CCI_REG8(0x11), 0x80 },
+	{ CCI_REG8(0x0d), 0xf0 },
+	{ CCI_REG8(0x5f), 0x41 },
+	{ CCI_REG8(0x60), 0x20 },
+	{ CCI_REG8(0x58), 0x12 },
+	{ CCI_REG8(0x57), 0x60 },
+	{ CCI_REG8(0x9d), 0x00 },
+	{ CCI_REG8(0x20), 0x00 },
+	{ CCI_REG8(0x21), 0x05 },
+	{ CCI_REG8(0x22), 0x46 },
+	{ CCI_REG8(0x23), 0x05 },
+	{ CCI_REG8(0x24), 0xc0 },
+	{ CCI_REG8(0x25), 0x38 },
+	{ CCI_REG8(0x26), 0x43 },
+	{ CCI_REG8(0x27), 0x9a },
+	{ CCI_REG8(0x28), 0x19 },
+	{ CCI_REG8(0x29), 0x04 },
+	{ CCI_REG8(0x2a), 0x8a },
+	{ CCI_REG8(0x2b), 0x14 },
+	{ CCI_REG8(0x2c), 0x00 },
+	{ CCI_REG8(0x2d), 0x00 },
+	{ CCI_REG8(0x2e), 0x14 },
+	{ CCI_REG8(0x2f), 0x44 },
+	{ CCI_REG8(0x41), 0xc8 },
+	{ CCI_REG8(0x42), 0x3b },
+	{ CCI_REG8(0x47), 0x42 },
+	{ CCI_REG8(0x76), 0x60 },
+	{ CCI_REG8(0x77), 0x09 },
+	{ CCI_REG8(0x1d), 0xff },
+	{ CCI_REG8(0x1e), 0x1f },
+	{ CCI_REG8(0x6c), 0xc0 },
+	{ CCI_REG8(0x31), 0x08 },
+	{ CCI_REG8(0x32), 0x27 },
+	{ CCI_REG8(0x33), 0x60 },
+	{ CCI_REG8(0x34), 0x5e },
+	{ CCI_REG8(0x35), 0x5e },
+	{ CCI_REG8(0x3a), 0xaf },
+	{ CCI_REG8(0x3b), 0x00 },
+	{ CCI_REG8(0x3c), 0x48 },
+	{ CCI_REG8(0x3d), 0x5b },
+	{ CCI_REG8(0x3e), 0xff },
+	{ CCI_REG8(0x3f), 0xa8 },
+	{ CCI_REG8(0x40), 0xff },
+	{ CCI_REG8(0x56), 0xb2 },
+	{ CCI_REG8(0x59), 0x9e },
+	{ CCI_REG8(0x5a), 0x04 },
+	{ CCI_REG8(0x85), 0x4d },
+	{ CCI_REG8(0x8a), 0x04 },
+	{ CCI_REG8(0x91), 0x13 },
+	{ CCI_REG8(0x9b), 0x03 },
+	{ CCI_REG8(0x9c), 0xe1 },
+	{ CCI_REG8(0xa9), 0x78 },
+	{ CCI_REG8(0x5b), 0xb0 },
+	{ CCI_REG8(0x5c), 0x71 },
+	{ CCI_REG8(0x5d), 0xf6 },
+	{ CCI_REG8(0x5e), 0x14 },
+	{ CCI_REG8(0x62), 0x01 },
+	{ CCI_REG8(0x63), 0x0f },
+	{ CCI_REG8(0x64), 0xc0 },
+	{ CCI_REG8(0x65), 0x02 },
+	{ CCI_REG8(0x67), 0x65 },
+	{ CCI_REG8(0x66), 0x04 },
+	{ CCI_REG8(0x68), 0x00 },
+	{ CCI_REG8(0x69), 0x7c },
+	{ CCI_REG8(0x6a), 0x12 },
+	{ CCI_REG8(0x7a), 0x80 },
+	{ CCI_REG8(0x82), 0x21 },
+	{ CCI_REG8(0x8f), 0x91 },
+	{ CCI_REG8(0xae), 0x30 },
+	{ CCI_REG8(0x13), 0x81 },
+	{ CCI_REG8(0x96), 0x04 },
+	{ CCI_REG8(0x4a), 0x05 },
+	{ CCI_REG8(0x7e), 0xcd },
+	{ CCI_REG8(0x50), 0x02 },
+	{ CCI_REG8(0x49), 0x10 },
+	{ CCI_REG8(0xaf), 0x12 },
+	{ CCI_REG8(0x80), 0x41 },
+	{ CCI_REG8(0x7b), 0x4a },
+	{ CCI_REG8(0x7c), 0x08 },
+	{ CCI_REG8(0x7f), 0x57 },
+	{ CCI_REG8(0x90), 0x00 },
+	{ CCI_REG8(0x8c), 0xff },
+	{ CCI_REG8(0x8d), 0xc7 },
+	{ CCI_REG8(0x8e), 0x00 },
+	{ CCI_REG8(0x8b), 0x01 },
+	{ CCI_REG8(0x0c), 0x00 },
+	{ CCI_REG8(0x81), 0x74 },
+	{ CCI_REG8(0x19), 0x20 },
+	{ CCI_REG8(0x46), 0x00 },
+	{ CCI_REG8(0x48), 0x85 },
+	{ CCI_REG8(0x48), 0x05 },
+};
+
 static const s64 jxf37_link_freqs[] = { JXF37_LINK_FREQ };
+
+/* What differs between the buses the sensor can be wired to */
+struct jxf37_mode {
+	const struct cci_reg_sequence *regs;
+	unsigned int num_regs;
+	u32 pixel_rate;
+	u32 hts;
+	u32 vts_min;
+	u32 vts_def;
+	bool csi2;
+};
+
+static const struct jxf37_mode jxf37_csi2_mode = {
+	.regs = jxf37_csi2_regs,
+	.num_regs = ARRAY_SIZE(jxf37_csi2_regs),
+	.pixel_rate = 129600000,
+	.hts = 3456,
+	.vts_min = 1250,
+	.vts_def = 1500,
+	.csi2 = true,
+};
+
+static const struct jxf37_mode jxf37_dvp_mode = {
+	.regs = jxf37_dvp_regs,
+	.num_regs = ARRAY_SIZE(jxf37_dvp_regs),
+	.pixel_rate = 86400000,
+	.hts = 2560,
+	.vts_min = 1125,
+	.vts_def = 1350,
+};
 
 static const char * const jxf37_supply_names[] = {
 	"iovdd",
@@ -274,6 +399,7 @@ static const char * const jxf37_supply_names[] = {
 
 struct jxf37 {
 	struct device *dev;
+	const struct jxf37_mode *mode;
 	struct v4l2_subdev sd;
 	struct media_pad pad;
 	struct regmap *regmap;
@@ -422,39 +548,42 @@ static int jxf37_init_controls(struct jxf37 *jxf37)
 {
 	struct v4l2_ctrl_handler *hdl = &jxf37->ctrls;
 	struct v4l2_fwnode_device_properties props;
-	struct v4l2_ctrl *link_freq;
 	int ret;
 
 	v4l2_ctrl_handler_init(hdl, 10);
 
-	link_freq = v4l2_ctrl_new_int_menu(hdl, NULL, V4L2_CID_LINK_FREQ, 0, 0,
-					   jxf37_link_freqs);
-	if (link_freq)
-		link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
+	if (jxf37->mode->csi2) {
+		struct v4l2_ctrl *link_freq;
 
-	v4l2_ctrl_new_std(hdl, NULL, V4L2_CID_PIXEL_RATE, JXF37_PIXEL_RATE,
-			  JXF37_PIXEL_RATE, 1, JXF37_PIXEL_RATE);
+		link_freq = v4l2_ctrl_new_int_menu(hdl, NULL, V4L2_CID_LINK_FREQ,
+						   0, 0, jxf37_link_freqs);
+		if (link_freq)
+			link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
+	}
+
+	v4l2_ctrl_new_std(hdl, NULL, V4L2_CID_PIXEL_RATE, jxf37->mode->pixel_rate,
+			  jxf37->mode->pixel_rate, 1, jxf37->mode->pixel_rate);
 
 	jxf37->hblank = v4l2_ctrl_new_std(hdl, &jxf37_ctrl_ops,
 					  V4L2_CID_HBLANK,
-					   JXF37_HTS - JXF37_WIDTH,
-					   JXF37_HTS - JXF37_WIDTH, 1,
-					   JXF37_HTS - JXF37_WIDTH);
+					   jxf37->mode->hts - JXF37_WIDTH,
+					   jxf37->mode->hts - JXF37_WIDTH, 1,
+					   jxf37->mode->hts - JXF37_WIDTH);
 	if (jxf37->hblank)
 		jxf37->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
 	jxf37->vblank = v4l2_ctrl_new_std(hdl, &jxf37_ctrl_ops,
 					  V4L2_CID_VBLANK,
-					   JXF37_VTS_MIN - JXF37_HEIGHT,
+					   jxf37->mode->vts_min - JXF37_HEIGHT,
 					   JXF37_VTS_MAX - JXF37_HEIGHT, 1,
-					   JXF37_VTS_DEF - JXF37_HEIGHT);
+					   jxf37->mode->vts_def - JXF37_HEIGHT);
 
 	jxf37->exposure = v4l2_ctrl_new_std(hdl, &jxf37_ctrl_ops,
 					    V4L2_CID_EXPOSURE,
 					     JXF37_EXPOSURE_MIN,
-					     JXF37_VTS_DEF -
+					     jxf37->mode->vts_def -
 					     JXF37_EXPOSURE_MARGIN, 1,
-					     JXF37_VTS_DEF -
+					     jxf37->mode->vts_def -
 					     JXF37_EXPOSURE_MARGIN);
 
 	v4l2_ctrl_new_std(hdl, &jxf37_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
@@ -569,8 +698,8 @@ static int jxf37_enable_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto err_put;
 
-	ret = cci_multi_reg_write(jxf37->regmap, jxf37_1920x1080_regs,
-				  ARRAY_SIZE(jxf37_1920x1080_regs), NULL);
+	ret = cci_multi_reg_write(jxf37->regmap, jxf37->mode->regs,
+				  jxf37->mode->num_regs, NULL);
 	if (ret)
 		goto err_put;
 
@@ -716,7 +845,7 @@ static const struct v4l2_subdev_internal_ops jxf37_internal_ops = {
 
 static int jxf37_check_endpoint(struct jxf37 *jxf37)
 {
-	struct v4l2_fwnode_endpoint ep = { .bus_type = V4L2_MBUS_CSI2_DPHY };
+	struct v4l2_fwnode_endpoint ep = { .bus_type = V4L2_MBUS_UNKNOWN };
 	struct fwnode_handle *handle;
 	int ret;
 
@@ -733,14 +862,28 @@ static int jxf37_check_endpoint(struct jxf37 *jxf37)
 		return dev_err_probe(jxf37->dev, ret,
 				     "failed to parse endpoint\n");
 
-	if (ep.bus.mipi_csi2.num_data_lanes != 2)
-		ret = dev_err_probe(jxf37->dev, -EINVAL,
-				    "only 2 data lanes are supported\n");
-	else if (ep.nr_of_link_frequencies != 1 ||
-		 ep.link_frequencies[0] != JXF37_LINK_FREQ)
-		ret = dev_err_probe(jxf37->dev, -EINVAL,
-				    "link-frequencies must be <%u>\n",
-				    JXF37_LINK_FREQ);
+	switch (ep.bus_type) {
+	case V4L2_MBUS_CSI2_DPHY:
+		jxf37->mode = &jxf37_csi2_mode;
+		if (ep.bus.mipi_csi2.num_data_lanes != 2)
+			ret = dev_err_probe(jxf37->dev, -EINVAL,
+					    "only 2 data lanes are supported\n");
+		else if (ep.nr_of_link_frequencies != 1 ||
+			 ep.link_frequencies[0] != JXF37_LINK_FREQ)
+			ret = dev_err_probe(jxf37->dev, -EINVAL,
+					    "link-frequencies must be <%u>\n",
+					    JXF37_LINK_FREQ);
+		break;
+	case V4L2_MBUS_PARALLEL:
+		jxf37->mode = &jxf37_dvp_mode;
+		if (ep.bus.parallel.bus_width != 10)
+			ret = dev_err_probe(jxf37->dev, -EINVAL,
+					    "bus-width must be 10\n");
+		break;
+	default:
+		ret = dev_err_probe(jxf37->dev, -EINVAL, "unsupported bus type\n");
+		break;
+	}
 
 	v4l2_fwnode_endpoint_free(&ep);
 
