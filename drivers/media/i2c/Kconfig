@@ -1161,6 +1161,16 @@ config VIDEO_JXQ03P
 	  To compile this driver as a module, choose M here: the
 	  module will be called jxq03p.
 
+config VIDEO_JXQ03
+	tristate "SOI JXQ03 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SOI JXQ03
+	  3 Mpixel 2-lane MIPI CSI-2 camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called jxq03.
+
 config VIDEO_SC4336P
 	tristate "SmartSens SC4336P sensor support"
 	select V4L2_CCI_I2C
