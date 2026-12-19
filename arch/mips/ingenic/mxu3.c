@@ -10,7 +10,8 @@
  * between the cores freely, as long as each of them has the unit: the T40 has
  * it on CPU0 only (Config1.C2 clear on CPU1, where every coprocessor 2
  * instruction raises a CpU exception even with Status.CU2 set). A task that
- * traps on such a CPU is restricted to the CPUs that have it. CU2 is cleared
+ * traps on such a CPU is restricted to the CPUs that have it, for good: the
+ * restriction is part of task_cpu_possible_mask(). CU2 is cleared
  * whenever a task is switched out, so a task never reaches a CPU without the
  * unit with CU2 set and the kernel never saves or restores there.
  */
@@ -59,6 +60,9 @@ bool xburst_mxu3_present;
 
 /* CPUs with Config1.C2 set, filled in as they come online */
 static struct cpumask xburst_mxu3_cpus;
+
+/* some CPU lacks the unit; set once, before user space can run */
+static bool xburst_mxu3_asymmetric;
 
 static bool mxu3_cpu_has_unit(void)
 {
@@ -177,22 +181,48 @@ void kernel_mxuv3_end(void)
 EXPORT_SYMBOL_GPL(kernel_mxuv3_end);
 
 /*
- * Limit the task to the CPUs that have the unit, before CU2 is given to it.
- * It is migrated before this returns, if it is not on one. The restriction
- * stays until user space or a cpuset widens the mask again, in which case the
- * task traps again on its first MXU3 instruction on a CPU without the unit
- * and lands here once more.
+ * A task that has used the unit may only run on the CPUs that have it. This
+ * is reported through task_cpu_possible_mask(), so the scheduler, cpusets and
+ * sched_setaffinity() all honour it: a request is cut down to those CPUs and
+ * fails with EINVAL when nothing is left, as for 32-bit tasks on arm64 CPUs
+ * without AArch32. The mask is per CPU capability, not per online state;
+ * CPU0 cannot be taken offline (xb2_cpu_disable()), so on the T40 a CPU with
+ * the unit is always there.
+ */
+const struct cpumask *xburst_mxu3_task_cpus(struct task_struct *p,
+					    const struct cpumask *all)
+{
+	if (!READ_ONCE(xburst_mxu3_asymmetric) ||
+	    !READ_ONCE(p->thread.mxu3.used))
+		return all;
+
+	return &xburst_mxu3_cpus;
+}
+
+/*
+ * Mark the task as an MXU3 user and move it to a CPU that has the unit. The
+ * affinity it asked for is kept in user_cpus_ptr and comes back at exec.
  */
 static int xburst_mxu3_restrict_task(void)
 {
-	struct cpumask allowed;
-
-	cpumask_and(&allowed, &current->cpus_mask, &xburst_mxu3_cpus);
-	cpumask_and(&allowed, &allowed, cpu_online_mask);
-	if (cpumask_empty(&allowed))
+	if (!cpumask_intersects(&xburst_mxu3_cpus, cpu_active_mask))
 		return -ENODEV;
 
-	return set_cpus_allowed_ptr(current, &allowed);
+	WRITE_ONCE(current->thread.mxu3.used, true);
+	force_compatible_cpus_allowed_ptr(current);
+
+	return 0;
+}
+
+/* A new image starts without MXU3 and gets its requested affinity back */
+void xburst_mxu3_exec(void)
+{
+	if (!READ_ONCE(current->thread.mxu3.used))
+		return;
+
+	WRITE_ONCE(current->thread.mxu3.used, false);
+	if (xburst_mxu3_asymmetric)
+		relax_compatible_cpus_allowed_ptr(current);
 }
 
 static int xburst_mxu3_cu2_call(struct notifier_block *nfb,
@@ -205,14 +235,26 @@ static int xburst_mxu3_cu2_call(struct notifier_block *nfb,
 	if (action != CU2_EXCEPTION || !user_mode(regs))
 		return NOTIFY_OK;
 
+	/*
+	 * Before the unit is given out: the affinity must already exclude the
+	 * CPUs without it, as the load balancer only looks at that.
+	 */
+	if (READ_ONCE(xburst_mxu3_asymmetric) &&
+	    !READ_ONCE(current->thread.mxu3.used) &&
+	    xburst_mxu3_restrict_task()) {
+		force_sig_fault(SIGILL, ILL_COPROC,
+				(void __user *)regs->cp0_epc);
+
+		return NOTIFY_STOP;
+	}
+
 	local_irq_save(flags);
 	if (!mxu3_cpu_has_unit()) {
 		local_irq_restore(flags);
 
 		/*
 		 * CU2 stays clear: the instruction runs again once the task
-		 * is on a CPU with the unit, and traps there if it migrated
-		 * elsewhere in the meantime.
+		 * is on a CPU with the unit.
 		 */
 		if (xburst_mxu3_restrict_task())
 			force_sig_fault(SIGILL, ILL_COPROC,
@@ -222,7 +264,7 @@ static int xburst_mxu3_cu2_call(struct notifier_block *nfb,
 	}
 
 	regs->cp0_status |= ST0_CU2;
-	current->thread.mxu3.used = true;
+	WRITE_ONCE(current->thread.mxu3.used, true);
 	status = mxu3_enable();
 	xburst_mxu3_restore(&current->thread.mxu3);
 	write_c0_status(status);
@@ -303,6 +345,7 @@ static int xburst_mxu3_cpu_online(unsigned int cpu)
 			read_c0_config1());
 	} else {
 		cpumask_clear_cpu(cpu, &xburst_mxu3_cpus);
+		WRITE_ONCE(xburst_mxu3_asymmetric, true);
 		pr_info("XBurst MXU3 absent on CPU%u (Config1 %08x): tasks using it are kept off it\n",
 			cpu, read_c0_config1());
 	}

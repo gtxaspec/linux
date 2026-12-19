@@ -70,6 +70,7 @@ void start_thread(struct pt_regs * regs, unsigned long pc, unsigned long sp)
 	memset(&current->thread.cp2, 0, sizeof(current->thread.cp2));
 #endif
 #ifdef CONFIG_INGENIC_XBURST_MXU3
+	xburst_mxu3_exec();
 	/* CU2 is clear now, so the old image's MXU3 state is never restored */
 	memset(&current->thread.mxu3, 0, sizeof(current->thread.mxu3));
 #endif

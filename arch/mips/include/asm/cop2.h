@@ -51,6 +51,11 @@ void kernel_mxuv3_end(void);
 size_t xburst_mxu3_sigctx_size(void);
 int xburst_mxu3_save_sigctx(void __user *buf);
 int xburst_mxu3_restore_sigctx(void __user *buf, unsigned int size);
+
+/* CPUs an MXU3 user may run on; see asm/mmu_context.h */
+const struct cpumask *xburst_mxu3_task_cpus(struct task_struct *p,
+					    const struct cpumask *all);
+void xburst_mxu3_exec(void);
 #endif
 
 #if defined(CONFIG_INGENIC_XBURST_MXU2) && defined(CONFIG_INGENIC_XBURST_MXU3)
