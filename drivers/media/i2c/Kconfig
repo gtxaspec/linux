@@ -217,6 +217,16 @@ config VIDEO_JXF23
 	  This is a Video4Linux2 sensor driver for the SOI JXF23
 	  2 Mpixel parallel (DVP) camera.
 
+config VIDEO_JXH42
+	tristate "SOI JXH42 sensor support"
+	select V4L2_CCI_I2C
+	help
+	  This is a Video4Linux2 sensor driver for the SOI JXH42
+	  1 Mpixel parallel (DVP) camera.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called jxh42.
+
 config VIDEO_JXH62
 	tristate "SOI JXH62 sensor support"
 	select V4L2_CCI_I2C

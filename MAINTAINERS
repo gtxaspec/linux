@@ -26257,6 +26257,7 @@ M:	gtxaspec <gtxent@gmail.com>
 L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	Documentation/devicetree/bindings/media/i2c/soi,jxh42.yaml
+F:	drivers/media/i2c/jxh42.c
 
 SOI JXH62 CAMERA SENSOR DRIVER
 M:	gtxaspec <gtxent@gmail.com>
