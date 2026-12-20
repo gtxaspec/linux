@@ -151,9 +151,11 @@ static const struct clk_ops t41_otg_phy_ops = {
 	.is_enabled	= t41_otg_phy_is_enabled,
 };
 
-/* OD0 is a power of two: the register holds its logarithm */
+/*
+ * OD0 is a power of two: the register holds its logarithm. The other entries
+ * stay 0, which never matches first on read back since index 0 encodes 0.
+ */
 static const s8 t41_pll_od_encoding[128] = {
-	[0 ... 127] = -1,
 	[0] = 0, [1] = 1, [3] = 2, [7] = 3,
 	[15] = 4, [31] = 5, [63] = 6, [127] = 7,
 };
