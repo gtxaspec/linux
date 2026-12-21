@@ -211,6 +211,10 @@
 	status = "okay";
 };
 
+&dtrng {
+	status = "okay";
+};
+
 &efuse {
 	status = "okay";
 };
