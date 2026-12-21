@@ -4693,6 +4693,41 @@ static int ingenic_gpio_set(struct gpio_chip *gc, unsigned int offset,
 	return 0;
 }
 
+/*
+ * Lines changing in the same direction switch at once. A request that raises
+ * some lines and lowers others takes two writes: all the rising lines change
+ * first, then all the falling ones.
+ */
+static int ingenic_gpio_set_multiple(struct gpio_chip *gc, unsigned long *mask,
+				     unsigned long *bits)
+{
+	struct ingenic_gpio_chip *jzgc = gpiochip_get_data(gc);
+	struct regmap *map = jzgc->jzpc->map;
+	unsigned int reg = jzgc->reg_base;
+	u32 set = *mask & *bits;
+	u32 clear = *mask & ~*bits;
+	int ret;
+
+	if (is_soc_or_above(jzgc->jzpc, ID_JZ4770))
+		reg += JZ4770_GPIO_PAT0;
+	else if (is_soc_or_above(jzgc->jzpc, ID_JZ4740))
+		reg += JZ4740_GPIO_DATA;
+	else
+		return regmap_update_bits(map, reg + JZ4730_GPIO_DATA,
+					  *mask, *bits);
+
+	if (set) {
+		ret = regmap_write(map, REG_SET(reg), set);
+		if (ret)
+			return ret;
+	}
+
+	if (clear)
+		return regmap_write(map, REG_CLEAR(reg), clear);
+
+	return 0;
+}
+
 static int ingenic_gpio_get(struct gpio_chip *gc, unsigned int offset)
 {
 	struct ingenic_gpio_chip *jzgc = gpiochip_get_data(gc);
@@ -6378,6 +6413,7 @@ static int __init ingenic_gpio_probe(struct ingenic_pinctrl *jzpc,
 	jzgc->gc.owner = THIS_MODULE;
 
 	jzgc->gc.set = ingenic_gpio_set;
+	jzgc->gc.set_multiple = ingenic_gpio_set_multiple;
 	jzgc->gc.get = ingenic_gpio_get;
 	jzgc->gc.direction_input = pinctrl_gpio_direction_input;
 	jzgc->gc.direction_output = ingenic_gpio_direction_output;
