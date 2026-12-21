@@ -916,6 +916,12 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 		.gate = { CGU_REG_CLKGR1, 0 },
 	},
 
+	[T30_CLK_DTRNG] = {
+		"dtrng", CGU_CLK_GATE,
+		.parents = { T30_CLK_PCLK, -1, -1, -1 },
+		.gate = { CGU_REG_CLKGR1, 1 },
+	},
+
 	[T30_CLK_IPU] = {
 		"ipu", CGU_CLK_GATE,
 		.parents = { T30_CLK_AHB0, -1, -1, -1 },
