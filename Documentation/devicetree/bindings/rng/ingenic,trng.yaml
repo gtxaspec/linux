@@ -20,6 +20,7 @@ properties:
           - enum:
               - ingenic,t21-dtrng
               - ingenic,t23-dtrng
+              - ingenic,t30-dtrng
               - ingenic,t31-dtrng
               - ingenic,t32-dtrng
               - ingenic,t32pro-dtrng
