@@ -760,6 +760,30 @@ static void r4k_flush_icache_user_range(unsigned long start, unsigned long end)
 
 #ifdef CONFIG_DMA_NONCOHERENT
 
+/* Range size from which the DMA cache operations are index-type */
+static unsigned long dma_index_size __read_mostly;
+/* They cover the secondary cache too, instead of leaving it to bcops */
+static bool dma_index_scache __read_mostly;
+
+static void r4k_dma_index_setup(void)
+{
+	struct cpuinfo_mips *c = &current_cpu_data;
+
+	dma_index_size = dcache_size;
+
+	/*
+	 * XBurst1: an index operation on the D-cache takes five times as long
+	 * as a hit operation, on the secondary cache twice as long. One pass
+	 * over both breaks even with hit operations on both at about one and
+	 * a half times the size of the secondary cache.
+	 */
+	if (c->cputype == CPU_XBURST && scache_size &&
+	    (c->processor_id & PRID_IMP_XBURST2_MASK) != PRID_IMP_XBURST2) {
+		dma_index_size = scache_size + scache_size / 2;
+		dma_index_scache = true;
+	}
+}
+
 static void r4k_dma_cache_wback_inv(unsigned long addr, unsigned long size)
 {
 	/* Catch bad driver code */
@@ -789,8 +813,14 @@ static void r4k_dma_cache_wback_inv(unsigned long addr, unsigned long size)
 	 * we have to use the HIT-type alternative as IPI cannot be used
 	 * here due to interrupts possibly being disabled.
 	 */
-	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dcache_size) {
+	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dma_index_size) {
 		r4k_blast_dcache();
+		if (dma_index_scache) {
+			r4k_blast_scache();
+			preempt_enable();
+			__sync();
+			return;
+		}
 	} else {
 		R4600_HIT_CACHEOP_WAR_IMPL;
 		blast_dcache_range(addr, addr + size);
@@ -859,8 +889,14 @@ static void r4k_dma_cache_inv(unsigned long addr, unsigned long size)
 		return;
 	}
 
-	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dcache_size) {
+	if (!r4k_op_needs_ipi(R4K_INDEX) && size >= dma_index_size) {
 		r4k_blast_dcache();
+		if (dma_index_scache) {
+			r4k_blast_scache();
+			preempt_enable();
+			__sync();
+			return;
+		}
 	} else {
 		R4600_HIT_CACHEOP_WAR_IMPL;
 		blast_inv_dcache_range(addr, addr + size);
@@ -1774,6 +1810,7 @@ void r4k_cache_init(void)
 	__local_flush_icache_user_range	= local_r4k_flush_icache_user_range;
 
 #ifdef CONFIG_DMA_NONCOHERENT
+	r4k_dma_index_setup();
 	_dma_cache_wback_inv	= r4k_dma_cache_wback_inv;
 	_dma_cache_wback	= r4k_dma_cache_wback_inv;
 	_dma_cache_inv		= r4k_dma_cache_inv;
