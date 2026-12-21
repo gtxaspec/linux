@@ -22,6 +22,7 @@
 
 /* bits within the CFG register */
 #define CFG_GEN_EN					BIT(0)
+#define CFG_RDY_CLR					BIT(12)
 
 /* bits within the STATUS register */
 #define STATUS_RANDOM_RDY			BIT(0)
@@ -57,7 +58,7 @@ static int ingenic_trng_read(struct hwrng *rng, void *buf, size_t max, bool wait
 {
 	struct ingenic_trng *trng = container_of(rng, struct ingenic_trng, rng);
 	u32 *data = buf;
-	u32 status;
+	u32 status, ctrl;
 	int ret;
 
 	ret = readl_poll_timeout(trng->base + TRNG_REG_STATUS_OFFSET, status,
@@ -68,6 +69,14 @@ static int ingenic_trng_read(struct hwrng *rng, void *buf, size_t max, bool wait
 	}
 
 	*data = readl(trng->base + TRNG_REG_RANDOMNUM_OFFSET);
+
+	/*
+	 * RANDOM_RDY stays set until cleared here, and the number is a shift
+	 * register: read again too soon, it still holds bits already handed out.
+	 */
+	ctrl = readl(trng->base + TRNG_REG_CFG_OFFSET);
+	writel(ctrl | CFG_RDY_CLR, trng->base + TRNG_REG_CFG_OFFSET);
+	writel(ctrl & ~CFG_RDY_CLR, trng->base + TRNG_REG_CFG_OFFSET);
 
 	return 4;
 }
