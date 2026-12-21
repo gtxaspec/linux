@@ -4735,6 +4735,17 @@ static int ingenic_gpio_get(struct gpio_chip *gc, unsigned int offset)
 	return (int) ingenic_gpio_get_value(jzgc, offset);
 }
 
+static int ingenic_gpio_get_multiple(struct gpio_chip *gc, unsigned long *mask,
+				     unsigned long *bits)
+{
+	struct ingenic_gpio_chip *jzgc = gpiochip_get_data(gc);
+
+	*bits &= ~*mask;
+	*bits |= ingenic_gpio_read_reg(jzgc, GPIO_PIN) & *mask;
+
+	return 0;
+}
+
 static inline void ingenic_shadow_config_pin(struct ingenic_pinctrl *jzpc,
 		unsigned int pin, u8 reg, bool set);
 
@@ -6415,6 +6426,7 @@ static int __init ingenic_gpio_probe(struct ingenic_pinctrl *jzpc,
 	jzgc->gc.set = ingenic_gpio_set;
 	jzgc->gc.set_multiple = ingenic_gpio_set_multiple;
 	jzgc->gc.get = ingenic_gpio_get;
+	jzgc->gc.get_multiple = ingenic_gpio_get_multiple;
 	jzgc->gc.direction_input = pinctrl_gpio_direction_input;
 	jzgc->gc.direction_output = ingenic_gpio_direction_output;
 	jzgc->gc.get_direction = ingenic_gpio_get_direction;
