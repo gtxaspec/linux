@@ -514,8 +514,6 @@
 
 		dmas = <&pdma 0x2e 0xffffffff>, <&pdma 0x2f 0xffffffff>;
 		dma-names = "tx", "rx";
-
-		status = "disabled";
 	};
 
 	aes: crypto@13430000 {
@@ -526,8 +524,6 @@
 		interrupts = <23>;
 
 		clocks = <&cgu T30_CLK_AES>;
-
-		status = "disabled";
 	};
 
 	aic: audio-controller@10020000 {
