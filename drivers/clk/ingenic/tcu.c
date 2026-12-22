@@ -290,6 +290,15 @@ static int __init ingenic_tcu_register_clock(struct ingenic_tcu *tcu,
 
 	/* Reset channel and clock divider, set default parent */
 	ingenic_tcu_enable_regs(&tcu_clk->hw);
+
+	/*
+	 * A watchdog the boot loader left running would reach its timeout within
+	 * milliseconds at the reset divider, and on the T41 and A1 the stop bit
+	 * does not halt it.
+	 */
+	if (idx == TCU_CLK_WDT)
+		regmap_write(tcu->map, TCU_REG_WDT_TCER, 0);
+
 	regmap_update_bits(tcu->map, info->tcsr_reg, 0xffff | tcsr_run,
 			   BIT(parent) | tcsr_run);
 	ingenic_tcu_disable_regs(&tcu_clk->hw);
