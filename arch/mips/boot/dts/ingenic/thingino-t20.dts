@@ -91,43 +91,6 @@
 		compatible = "jedec,spi-nor";
 		reg = <0>;
 		spi-max-frequency = <25000000>;
-
-		partitions {
-			compatible = "fixed-partitions";
-			#address-cells = <1>;
-			#size-cells = <1>;
-
-			partition@0 {
-				label = "boot";
-				reg = <0x0 0x40000>;
-				read-only;
-			};
-
-			partition@40000 {
-				label = "env";
-				reg = <0x40000 0x10000>;
-			};
-
-			partition@50000 {
-				label = "kernel";
-				reg = <0x50000 0x200000>;
-			};
-
-			partition@250000 {
-				label = "rootfs";
-				reg = <0x250000 0x500000>;
-			};
-
-			partition@750000 {
-				label = "rootfs_data";
-				reg = <0x750000 0xb0000>;
-			};
-
-			partition-all@0 {
-				label = "all";
-				reg = <0x0 0x800000>;
-			};
-		};
 	};
 };
 

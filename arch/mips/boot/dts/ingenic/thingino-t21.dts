@@ -70,56 +70,10 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pins_sfc>;
 
-	/*
-	 * The bench T21N's NOR has a bad block at 0xa30000, so it is described
-	 * read-only: nothing here may write it. The layout is thingino's.
-	 */
 	flash@0 {
 		compatible = "jedec,spi-nor";
 		reg = <0>;
 		spi-max-frequency = <25000000>;
-
-		partitions {
-			compatible = "fixed-partitions";
-			#address-cells = <1>;
-			#size-cells = <1>;
-
-			partition@0 {
-				label = "boot";
-				reg = <0x0 0x40000>;
-				read-only;
-			};
-
-			partition@40000 {
-				label = "env";
-				reg = <0x40000 0x10000>;
-				read-only;
-			};
-
-			partition@50000 {
-				label = "kernel";
-				reg = <0x50000 0x200000>;
-				read-only;
-			};
-
-			partition@250000 {
-				label = "rootfs";
-				reg = <0x250000 0x500000>;
-				read-only;
-			};
-
-			partition@750000 {
-				label = "rootfs_data";
-				reg = <0x750000 0xb0000>;
-				read-only;
-			};
-
-			partition-all@0 {
-				label = "all";
-				reg = <0x0 0x1000000>;
-				read-only;
-			};
-		};
 	};
 };
 
