@@ -557,6 +557,8 @@ static int ingenic_sfc_setup(struct spi_device *spi)
 
 	val = readl(sfc->base + SFC_REG_GLB);
 	u32p_replace_bits(&val, SFC_THRESHOLD_WORDS, GLB_THRESHOLD_MASK);
+	/* an operation is one phase; with none the controller never ends it */
+	u32p_replace_bits(&val, 1, GLB_PHASE_NUM_MASK);
 	u32p_replace_bits(&val, GLB_BURST_MD_INCR8, GLB_BURST_MD_MASK);
 	writel(val, sfc->base + SFC_REG_GLB);
 
