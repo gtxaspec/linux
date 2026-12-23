@@ -217,6 +217,9 @@ int dwmac_dma_interrupt(struct stmmac_priv *priv, void __iomem *ioaddr,
 				u64_stats_inc(&stats->rx_normal_irq_n[chan]);
 				u64_stats_update_end(&stats->syncp);
 				ret |= handle_rx;
+			} else {
+				/* leave it pending for the end of the RX poll */
+				intr_status &= ~DMA_STATUS_RI;
 			}
 		}
 		if (likely(intr_status & DMA_STATUS_TI)) {
