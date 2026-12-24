@@ -631,17 +631,16 @@ void flush_tlb_range(struct vm_area_struct *vma, unsigned long start, unsigned l
 		local_flush_tlb_range(vma, start, end);
 	} else {
 		unsigned int cpu;
-		int exec = vma->vm_flags & VM_EXEC;
 
 		for_each_online_cpu(cpu) {
 			/*
-			 * flush_cache_range() will only fully flush icache if
-			 * the VMA is executable, otherwise we must invalidate
-			 * ASID without it appearing to has_valid_asid() as if
-			 * mm has been completely unused by that CPU.
+			 * flush_cache_range() may leave other code of the mm
+			 * in the icache, so invalidate ASID without it
+			 * appearing to has_valid_asid() as if mm has been
+			 * completely unused by that CPU.
 			 */
 			if (cpu != smp_processor_id() && cpu_context(cpu, mm))
-				set_cpu_context(cpu, mm, !exec);
+				set_cpu_context(cpu, mm, 1);
 		}
 		local_flush_tlb_range(vma, start, end);
 	}

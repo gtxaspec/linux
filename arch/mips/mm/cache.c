@@ -238,6 +238,16 @@ void __update_cache(unsigned long address, pte_t pte)
 	}
 }
 
+/*
+ * A page can come back from the swap cache with code that user space wrote to
+ * it before. mprotect() found no page to flush then.
+ */
+void arch_swap_restore(swp_entry_t entry, struct folio *folio)
+{
+	if (!cpu_has_dc_aliases && !cpu_has_ic_fills_f_dc)
+		folio_clear_icache_clean(folio);
+}
+
 unsigned long _page_cachable_default;
 EXPORT_SYMBOL(_page_cachable_default);
 

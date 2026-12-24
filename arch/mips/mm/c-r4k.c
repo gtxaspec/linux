@@ -470,14 +470,93 @@ static void r4k__flush_cache_vunmap(void)
 	r4k_blast_dcache();
 }
 
+/* At most this many pages are flushed by address in flush_cache_range() */
+#define FLUSH_RANGE_PAGES	8
+
+struct flush_cache_range_args {
+	struct vm_area_struct *vma;
+	int nr;
+	unsigned long kaddr[FLUSH_RANGE_PAGES];
+};
+
 /*
- * Note: flush_tlb_range() assumes flush_cache_range() sufficiently flushes
- * whole caches when vma is executable.
+ * Collect the kernel addresses of the present pages of a range.
+ *
+ * Returns:	their number, or -1 if flushing them would miss aliases or cost
+ *		more than blasting the whole caches.
  */
+static int r4k_range_pages(struct mm_struct *mm, unsigned long addr,
+			   unsigned long end, unsigned long *kaddr)
+{
+	int max = min((icache_size + dcache_size) / (2 * PAGE_SIZE),
+		      FLUSH_RANGE_PAGES);
+	unsigned long next;
+	pte_t *ptep, *p;
+	pgd_t *pgdp;
+	p4d_t *p4dp;
+	pud_t *pudp;
+	pmd_t *pmdp;
+	int nr = 0;
+
+	if (cpu_has_dc_aliases || cpu_has_vtag_icache ||
+	    cpu_data[0].icache.waysize > PAGE_SIZE)
+		return -1;
+
+	for (; addr < end; addr = next) {
+		next = pmd_addr_end(addr, end);
+
+		pgdp = pgd_offset(mm, addr);
+		if (pgd_none(*pgdp))
+			continue;
+		p4dp = p4d_offset(pgdp, addr);
+		if (p4d_none(*p4dp))
+			continue;
+		pudp = pud_offset(p4dp, addr);
+		if (pud_none(*pudp))
+			continue;
+		pmdp = pmd_offset(pudp, addr);
+		if (pmd_none(*pmdp))
+			continue;
+		if (pmd_leaf(*pmdp))
+			return -1;
+
+		ptep = pte_offset_map(pmdp, addr);
+		if (!ptep)
+			continue;
+		for (p = ptep; addr < next; p++, addr += PAGE_SIZE) {
+			pte_t pte = ptep_get(p);
+
+			if (pte_none(pte))
+				continue;
+			/* A page behind a swap or migration entry can return */
+			if (!pte_present(pte) || nr == max ||
+			    !pfn_valid(pte_pfn(pte)) ||
+			    PageHighMem(pte_page(pte))) {
+				pte_unmap(ptep);
+				return -1;
+			}
+			kaddr[nr++] = (unsigned long)page_address(pte_page(pte));
+		}
+		pte_unmap(ptep);
+	}
+
+	return nr;
+}
+
 static inline void local_r4k_flush_cache_range(void * args)
 {
-	struct vm_area_struct *vma = args;
+	struct flush_cache_range_args *fcr_args = args;
+	struct vm_area_struct *vma = fcr_args->vma;
 	int exec = vma->vm_flags & VM_EXEC;
+	int i;
+
+	for (i = 0; i < fcr_args->nr; i++) {
+		if (!cpu_has_ic_fills_f_dc)
+			r4k_blast_dcache_page(fcr_args->kaddr[i]);
+		r4k_blast_icache_page(fcr_args->kaddr[i]);
+	}
+	if (fcr_args->nr >= 0)
+		return;
 
 	if (!has_valid_asid(vma->vm_mm, R4K_INDEX))
 		return;
@@ -497,10 +576,15 @@ static inline void local_r4k_flush_cache_range(void * args)
 static void r4k_flush_cache_range(struct vm_area_struct *vma,
 	unsigned long start, unsigned long end)
 {
+	struct flush_cache_range_args args = { .vma = vma };
 	int exec = vma->vm_flags & VM_EXEC;
 
-	if (cpu_has_dc_aliases || exec)
-		r4k_on_each_cpu(R4K_INDEX, local_r4k_flush_cache_range, vma);
+	if (!cpu_has_dc_aliases && !exec)
+		return;
+
+	args.nr = r4k_range_pages(vma->vm_mm, start, end, args.kaddr);
+	if (args.nr)
+		r4k_on_each_cpu(R4K_INDEX, local_r4k_flush_cache_range, &args);
 }
 
 static inline void local_r4k_flush_cache_mm(void * args)

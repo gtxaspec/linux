@@ -594,6 +594,9 @@ static inline void update_mmu_cache_range(struct vm_fault *vmf,
 #define update_mmu_tlb_range(vma, address, ptep, nr) \
 	update_mmu_cache_range(NULL, vma, address, ptep, nr)
 
+#define __HAVE_ARCH_SWAP_RESTORE
+void arch_swap_restore(swp_entry_t entry, struct folio *folio);
+
 static inline void update_mmu_cache_pmd(struct vm_area_struct *vma,
 	unsigned long address, pmd_t *pmdp)
 {
