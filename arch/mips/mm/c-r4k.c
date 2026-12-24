@@ -550,6 +550,7 @@ static inline void local_r4k_flush_cache_page(void *args)
 	int exec = vma->vm_flags & VM_EXEC;
 	struct mm_struct *mm = vma->vm_mm;
 	int map_coherent = 0;
+	bool user_index;
 	pmd_t *pmdp;
 	pte_t *ptep;
 	void *vaddr;
@@ -572,7 +573,15 @@ static inline void local_r4k_flush_cache_page(void *args)
 	if (!(pte_present(*ptep)))
 		return;
 
-	if ((mm == current->active_mm) && (pte_val(*ptep) & _PAGE_VALID))
+	/*
+	 * Use the user address only where the cache index depends on it: a TLB
+	 * fault on it is fatal here.
+	 */
+	user_index = cpu_has_dc_aliases || cpu_has_vtag_icache ||
+		     (current_cpu_data.icache.flags & MIPS_CACHE_ALIASES);
+
+	if (user_index && mm == current->active_mm &&
+	    (pte_val(*ptep) & _PAGE_VALID))
 		vaddr = NULL;
 	else {
 		struct folio *folio = page_folio(page);
