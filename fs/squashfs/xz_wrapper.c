@@ -10,6 +10,7 @@
 
 
 #include <linux/mutex.h>
+#include <linux/sched.h>
 #include <linux/bio.h>
 #include <linux/slab.h>
 #include <linux/xz.h>
@@ -168,6 +169,10 @@ static int squashfs_xz_uncompress(struct squashfs_sb_info *msblk, void *strm,
 				total += PAGE_SIZE;
 			}
 		}
+
+		/* the per-CPU decompressor holds a local lock here */
+		if (!IS_ENABLED(CONFIG_SQUASHFS_COMPILE_DECOMP_MULTI_PERCPU))
+			cond_resched();
 
 		xz_err = xz_dec_run(stream->state, &stream->buf);
 		if (xz_err == XZ_STREAM_END)
