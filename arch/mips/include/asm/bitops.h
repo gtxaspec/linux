@@ -86,7 +86,7 @@ bool __mips_xor_is_negative_byte(unsigned long mask,
  * Note that @nr may be almost arbitrarily large; this function is not
  * restricted to acting on a single-word quantity.
  */
-static inline void set_bit(unsigned long nr, volatile unsigned long *addr)
+static __always_inline void set_bit(unsigned long nr, volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
 	int bit = nr % BITS_PER_LONG;
@@ -114,7 +114,7 @@ static inline void set_bit(unsigned long nr, volatile unsigned long *addr)
  * you should call smp_mb__before_atomic() and/or smp_mb__after_atomic()
  * in order to ensure changes are visible on other processors.
  */
-static inline void clear_bit(unsigned long nr, volatile unsigned long *addr)
+static __always_inline void clear_bit(unsigned long nr, volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
 	int bit = nr % BITS_PER_LONG;
@@ -140,7 +140,7 @@ static inline void clear_bit(unsigned long nr, volatile unsigned long *addr)
  * clear_bit() is atomic and implies release semantics before the memory
  * operation. It can be used for an unlock.
  */
-static inline void clear_bit_unlock(unsigned long nr, volatile unsigned long *addr)
+static __always_inline void clear_bit_unlock(unsigned long nr, volatile unsigned long *addr)
 {
 	smp_mb__before_atomic();
 	clear_bit(nr, addr);
@@ -155,7 +155,7 @@ static inline void clear_bit_unlock(unsigned long nr, volatile unsigned long *ad
  * Note that @nr may be almost arbitrarily large; this function is not
  * restricted to acting on a single-word quantity.
  */
-static inline void change_bit(unsigned long nr, volatile unsigned long *addr)
+static __always_inline void change_bit(unsigned long nr, volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
 	int bit = nr % BITS_PER_LONG;
@@ -176,7 +176,7 @@ static inline void change_bit(unsigned long nr, volatile unsigned long *addr)
  * This operation is atomic and implies acquire ordering semantics
  * after the memory operation.
  */
-static inline int test_and_set_bit_lock(unsigned long nr,
+static __always_inline int test_and_set_bit_lock(unsigned long nr,
 	volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
@@ -205,7 +205,7 @@ static inline int test_and_set_bit_lock(unsigned long nr,
  * This operation is atomic and cannot be reordered.
  * It also implies a memory barrier.
  */
-static inline int test_and_set_bit(unsigned long nr,
+static __always_inline int test_and_set_bit(unsigned long nr,
 	volatile unsigned long *addr)
 {
 	smp_mb__before_atomic();
@@ -220,7 +220,7 @@ static inline int test_and_set_bit(unsigned long nr,
  * This operation is atomic and cannot be reordered.
  * It also implies a memory barrier.
  */
-static inline int test_and_clear_bit(unsigned long nr,
+static __always_inline int test_and_clear_bit(unsigned long nr,
 	volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
@@ -257,7 +257,7 @@ static inline int test_and_clear_bit(unsigned long nr,
  * This operation is atomic and cannot be reordered.
  * It also implies a memory barrier.
  */
-static inline int test_and_change_bit(unsigned long nr,
+static __always_inline int test_and_change_bit(unsigned long nr,
 	volatile unsigned long *addr)
 {
 	volatile unsigned long *m = &addr[BIT_WORD(nr)];
@@ -280,7 +280,7 @@ static inline int test_and_change_bit(unsigned long nr,
 	return res;
 }
 
-static inline bool xor_unlock_is_negative_byte(unsigned long mask,
+static __always_inline bool xor_unlock_is_negative_byte(unsigned long mask,
 		volatile unsigned long *p)
 {
 	unsigned long orig;
@@ -316,7 +316,7 @@ static inline bool xor_unlock_is_negative_byte(unsigned long mask,
  * operation. It can be used for an unlock if no other CPUs can concurrently
  * modify other bits in the word.
  */
-static inline void __clear_bit_unlock(unsigned long nr, volatile unsigned long *addr)
+static __always_inline void __clear_bit_unlock(unsigned long nr, volatile unsigned long *addr)
 {
 	smp_mb__before_llsc();
 	__clear_bit(nr, addr);
@@ -405,7 +405,7 @@ static __always_inline __attribute_const__ unsigned long __ffs(unsigned long wor
  * This is defined the same way as ffs.
  * Note fls(0) = 0, fls(1) = 1, fls(0x80000000) = 32.
  */
-static inline __attribute_const__ int fls(unsigned int x)
+static __always_inline __attribute_const__ int fls(unsigned int x)
 {
 	int r;
 
@@ -458,7 +458,7 @@ static inline __attribute_const__ int fls(unsigned int x)
  * the libc and compiler builtin ffs routines, therefore
  * differs in spirit from the below ffz (man ffs).
  */
-static inline __attribute_const__ int ffs(int word)
+static __always_inline __attribute_const__ int ffs(int word)
 {
 	if (!word)
 		return 0;
