@@ -3444,8 +3444,14 @@ static void stmmac_init_coalesce(struct stmmac_priv *priv)
 	for (chan = 0; chan < tx_channel_count; chan++) {
 		struct stmmac_tx_queue *tx_q = &priv->dma_conf.tx_queue[chan];
 
-		WRITE_ONCE(priv->tx_coal_frames[chan], STMMAC_TX_FRAMES);
-		priv->tx_coal_timer[chan] = STMMAC_COAL_TX_TIMER;
+		if (priv->plat->tx_coal_usecs) {
+			WRITE_ONCE(priv->tx_coal_frames[chan],
+				   priv->plat->tx_coal_frames);
+			priv->tx_coal_timer[chan] = priv->plat->tx_coal_usecs;
+		} else {
+			WRITE_ONCE(priv->tx_coal_frames[chan], STMMAC_TX_FRAMES);
+			priv->tx_coal_timer[chan] = STMMAC_COAL_TX_TIMER;
+		}
 
 		hrtimer_setup(&tx_q->txtimer, stmmac_tx_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	}

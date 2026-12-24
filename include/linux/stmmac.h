@@ -270,6 +270,11 @@ struct plat_stmmacenet_data {
 	 */
 	u32 dma_rx_size;
 	u32 dma_tx_size;
+	/* Initial TX coalescing, as ethtool -C tx-usecs and tx-frames. Used if
+	 * tx_coal_usecs is not 0.
+	 */
+	u32 tx_coal_usecs;
+	u32 tx_coal_frames;
 	u8 host_dma_width;
 	u8 rx_queues_to_use;
 	u8 tx_queues_to_use;
