@@ -201,6 +201,8 @@ static inline void pte_clear(struct mm_struct *mm, unsigned long addr, pte_t *pt
 }
 #endif
 
+static inline int pte_write(pte_t pte);
+
 static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
 		pte_t *ptep, pte_t pte, unsigned int nr)
 {
@@ -211,7 +213,8 @@ static inline void set_ptes(struct mm_struct *mm, unsigned long addr,
 		if (!pte_present(pte))
 			continue;
 		if (pte_present(ptep[i]) &&
-		    (pte_pfn(ptep[i]) == pte_pfn(pte)))
+		    (pte_pfn(ptep[i]) == pte_pfn(pte)) &&
+		    (pte_write(ptep[i]) || !pte_write(pte)))
 			continue;
 		do_sync = true;
 	}

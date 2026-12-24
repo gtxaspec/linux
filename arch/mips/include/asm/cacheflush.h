@@ -43,6 +43,20 @@
 #define folio_clear_dcache_dirty(folio)	\
 	clear_bit(PG_dcache_dirty, &(folio)->flags.f)
 
+/*
+ * CPUs without D-cache aliases use the same flag the other way round: it is set
+ * while the I-cache matches the content of a folio. New pages and the parts of
+ * a split folio start without it.
+ */
+#define PG_icache_clean			PG_arch_1
+
+#define folio_test_icache_clean(folio)		\
+	test_bit(PG_icache_clean, &(folio)->flags.f)
+#define folio_set_icache_clean(folio)	\
+	set_bit(PG_icache_clean, &(folio)->flags.f)
+#define folio_clear_icache_clean(folio)	\
+	clear_bit(PG_icache_clean, &(folio)->flags.f)
+
 extern void (*flush_cache_all)(void);
 extern void (*__flush_cache_all)(void);
 extern void (*flush_cache_mm)(struct mm_struct *mm);
@@ -58,8 +72,8 @@ static inline void flush_dcache_folio(struct folio *folio)
 	if (cpu_has_dc_aliases)
 		__flush_dcache_folio_pages(folio, folio_page(folio, 0),
 					   folio_nr_pages(folio));
-	else if (!cpu_has_ic_fills_f_dc)
-		folio_set_dcache_dirty(folio);
+	else if (!cpu_has_ic_fills_f_dc && folio_test_icache_clean(folio))
+		folio_clear_icache_clean(folio);
 }
 #define flush_dcache_folio flush_dcache_folio
 
@@ -69,8 +83,8 @@ static inline void flush_dcache_page(struct page *page)
 
 	if (cpu_has_dc_aliases)
 		__flush_dcache_folio_pages(folio, page, 1);
-	else if (!cpu_has_ic_fills_f_dc)
-		folio_set_dcache_dirty(folio);
+	else if (!cpu_has_ic_fills_f_dc && folio_test_icache_clean(folio))
+		folio_clear_icache_clean(folio);
 }
 
 #define flush_dcache_mmap_lock(mapping)		do { } while (0)

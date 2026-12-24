@@ -143,6 +143,45 @@ void __flush_anon_page(struct page *page, unsigned long vmaddr)
 
 EXPORT_SYMBOL(__flush_anon_page);
 
+/*
+ * A page that gets mapped executable may still have content in the D-cache only,
+ * and the I-cache may hold lines from an earlier use of the memory.
+ */
+static void sync_icache_folio(struct folio *folio, pte_t pte)
+{
+	struct address_space *mapping;
+	unsigned int i;
+
+	/*
+	 * Leave the memory of drivers alone, a device may be writing to it. It
+	 * can have a struct page even beyond the end of RAM.
+	 */
+	if (!folio->mapping)
+		return;
+
+	if (folio_test_icache_clean(folio)) {
+		/* User space may write to a file unseen from now on */
+		if (pte_write(pte) && !folio_test_anon(folio))
+			folio_clear_icache_clean(folio);
+		return;
+	}
+
+	if (pte_no_exec(pte))
+		return;
+
+	for (i = 0; i < folio_nr_pages(folio); i++) {
+		void *addr = kmap_local_folio(folio, i * PAGE_SIZE);
+
+		flush_icache_range((unsigned long)addr,
+				   (unsigned long)addr + PAGE_SIZE);
+		kunmap_local(addr);
+	}
+
+	mapping = folio_flush_mapping(folio);
+	if (!mapping || !mapping_writably_mapped(mapping))
+		folio_set_icache_clean(folio);
+}
+
 void __update_cache(unsigned long address, pte_t pte)
 {
 	struct folio *folio;
@@ -155,6 +194,13 @@ void __update_cache(unsigned long address, pte_t pte)
 		return;
 
 	folio = page_folio(pfn_to_page(pfn));
+
+	if (!cpu_has_dc_aliases) {
+		if (!cpu_has_ic_fills_f_dc)
+			sync_icache_folio(folio, pte);
+		return;
+	}
+
 	address &= PAGE_MASK;
 	address -= offset_in_folio(folio, pfn << PAGE_SHIFT);
 

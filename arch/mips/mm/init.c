@@ -157,6 +157,25 @@ void kunmap_coherent(void)
 	preempt_enable();
 }
 
+/*
+ * New anonymous memory holds data. If user space writes code to it, that needs
+ * cacheflush(2) or mprotect(2) anyway.
+ */
+static void folio_mark_data(struct folio *folio)
+{
+	if (!cpu_has_dc_aliases && !cpu_has_ic_fills_f_dc)
+		folio_set_icache_clean(folio);
+}
+
+void clear_user_page(void *addr, unsigned long vaddr, struct page *page)
+{
+	clear_page(addr);
+	if (pages_do_alias((unsigned long)addr, vaddr & PAGE_MASK))
+		flush_data_cache_page((unsigned long)addr);
+	folio_mark_data(page_folio(page));
+}
+EXPORT_SYMBOL(clear_user_page);
+
 void copy_user_highpage(struct page *to, struct page *from,
 	unsigned long vaddr, struct vm_area_struct *vma)
 {
@@ -174,9 +193,13 @@ void copy_user_highpage(struct page *to, struct page *from,
 		copy_page(vto, vfrom);
 		kunmap_atomic(vfrom);
 	}
-	if ((!cpu_has_ic_fills_f_dc) ||
-	    pages_do_alias((unsigned long)vto, vaddr & PAGE_MASK))
+	if ((vma->vm_flags & VM_EXEC) && !cpu_has_ic_fills_f_dc)
+		flush_icache_range((unsigned long)vto,
+				   (unsigned long)vto + PAGE_SIZE);
+	else if (!cpu_has_ic_fills_f_dc ||
+		 pages_do_alias((unsigned long)vto, vaddr & PAGE_MASK))
 		flush_data_cache_page((unsigned long)vto);
+	folio_mark_data(page_folio(to));
 	kunmap_atomic(vto);
 	/* Make sure this page is cleared on other CPU's too before using it */
 	smp_wmb();

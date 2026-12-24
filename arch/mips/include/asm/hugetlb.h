@@ -11,6 +11,14 @@
 
 #include <asm/page.h>
 
+static inline void arch_clear_hugetlb_flags(struct folio *folio)
+{
+	/* Either way round: the next user of the memory starts afresh */
+	clear_bit(PG_arch_1, &folio->flags.f);
+}
+
+#define arch_clear_hugetlb_flags arch_clear_hugetlb_flags
+
 #define __HAVE_ARCH_HUGE_PTEP_GET_AND_CLEAR
 static inline pte_t huge_ptep_get_and_clear(struct mm_struct *mm,
 					    unsigned long addr, pte_t *ptep,

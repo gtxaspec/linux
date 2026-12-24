@@ -81,15 +81,7 @@ static inline unsigned long pages_do_alias(unsigned long addr1,
 
 struct page;
 
-static inline void clear_user_page(void *addr, unsigned long vaddr,
-	struct page *page)
-{
-	extern void (*flush_data_cache_page)(unsigned long addr);
-
-	clear_page(addr);
-	if (pages_do_alias((unsigned long) addr, vaddr & PAGE_MASK))
-		flush_data_cache_page((unsigned long)addr);
-}
+void clear_user_page(void *addr, unsigned long vaddr, struct page *page);
 #define clear_user_page clear_user_page
 
 struct vm_area_struct;
