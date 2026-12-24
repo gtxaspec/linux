@@ -1477,6 +1477,23 @@ config CC_OPTIMIZE_FOR_SIZE
 
 endchoice
 
+config CC_OPTIMIZE_HOT_PATHS
+	bool "Optimize hot paths for performance (-O2)"
+	depends on CC_OPTIMIZE_FOR_SIZE
+	help
+	  Build a short list of objects with "-O2" while the rest of the
+	  kernel stays at "-Os": TCP/IP transmit and receive, socket
+	  buffers, the slab allocator, the scheduler core, timers, futexes
+	  and the software side of interrupt handling. These are the
+	  objects that use the most CPU time while a small system streams
+	  data over the network.
+
+	  This gives a good part of the speed of a kernel built with "-O2"
+	  for a small part of its size. An object is marked with
+	  "CFLAGS_<object>.o += $(CC_FLAGS_HOT)" in its Makefile.
+
+	  If unsure, say N.
+
 config HAVE_LD_DEAD_CODE_DATA_ELIMINATION
 	bool
 	help

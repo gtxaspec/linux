@@ -77,3 +77,11 @@ endif
 ifdef CONFIG_GCOV_PROFILE_NETFILTER
 GCOV_PROFILE_netfilter.o := y
 endif
+
+CFLAGS_inet_hashtables.o += $(CC_FLAGS_HOT)
+CFLAGS_ip_input.o += $(CC_FLAGS_HOT)
+CFLAGS_ip_output.o += $(CC_FLAGS_HOT)
+CFLAGS_tcp.o += $(CC_FLAGS_HOT)
+CFLAGS_tcp_input.o += $(CC_FLAGS_HOT)
+CFLAGS_tcp_ipv4.o += $(CC_FLAGS_HOT)
+CFLAGS_tcp_output.o += $(CC_FLAGS_HOT)

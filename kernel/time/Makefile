@@ -33,3 +33,8 @@ obj-$(CONFIG_TIME_NS)				+= namespace.o
 obj-$(CONFIG_TIME_NS_VDSO)			+= namespace_vdso.o
 obj-$(CONFIG_TEST_CLOCKSOURCE_WATCHDOG)		+= clocksource-wdtest.o
 obj-$(CONFIG_TIME_KUNIT_TEST)			+= time_test.o
+
+CFLAGS_hrtimer.o += $(CC_FLAGS_HOT)
+CFLAGS_time.o += $(CC_FLAGS_HOT)
+CFLAGS_timekeeping.o += $(CC_FLAGS_HOT)
+CFLAGS_timer.o += $(CC_FLAGS_HOT)

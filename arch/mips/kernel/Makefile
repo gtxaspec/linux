@@ -112,3 +112,6 @@ obj-$(CONFIG_CPU_PM)		+= pm.o
 obj-$(CONFIG_MIPS_CPS_PM)	+= pm-cps.o
 
 CPPFLAGS_vmlinux.lds		:= $(KBUILD_CFLAGS)
+
+CFLAGS_traps.o += $(CC_FLAGS_HOT)
+CFLAGS_unaligned.o += $(CC_FLAGS_HOT)

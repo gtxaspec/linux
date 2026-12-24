@@ -52,3 +52,7 @@ obj-$(CONFIG_NET_TEST) += net_test.o
 obj-$(CONFIG_NET_DEVMEM) += devmem.o
 obj-$(CONFIG_DEBUG_NET) += lock_debug.o
 obj-$(CONFIG_FAIL_SKB_REALLOC) += skb_fault_injection.o
+
+CFLAGS_dev.o += $(CC_FLAGS_HOT)
+CFLAGS_skbuff.o += $(CC_FLAGS_HOT)
+CFLAGS_sock.o += $(CC_FLAGS_HOT)

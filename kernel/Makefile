@@ -212,3 +212,6 @@ $(obj)/kheaders.md5: $(obj)/kheaders-srclist FORCE
 	$(call filechk,kheaders_md5sum)
 
 clean-files := kheaders.md5 kheaders-srclist kheaders-objlist
+
+CFLAGS_softirq.o += $(CC_FLAGS_HOT)
+CFLAGS_workqueue.o += $(CC_FLAGS_HOT)

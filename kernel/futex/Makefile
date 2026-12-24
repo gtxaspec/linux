@@ -3,3 +3,5 @@
 CONTEXT_ANALYSIS := y
 
 obj-y += core.o syscalls.o pi.o requeue.o waitwake.o
+
+ccflags-y += $(CC_FLAGS_HOT)

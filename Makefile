@@ -947,6 +947,14 @@ KBUILD_CFLAGS += -Os
 KBUILD_RUSTFLAGS += -Copt-level=s
 endif
 
+# For CFLAGS_<object>.o or ccflags-y. It follows KBUILD_CFLAGS, and the
+# last -O option wins.
+CC_FLAGS_HOT :=
+ifdef CONFIG_CC_OPTIMIZE_HOT_PATHS
+CC_FLAGS_HOT := -O2
+endif
+export CC_FLAGS_HOT
+
 # Always set `debug-assertions` and `overflow-checks` because their default
 # depends on `opt-level` and `debug-assertions`, respectively.
 KBUILD_RUSTFLAGS += -Cdebug-assertions=$(if $(CONFIG_RUST_DEBUG_ASSERTIONS),y,n)
