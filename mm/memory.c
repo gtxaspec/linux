@@ -6011,7 +6011,7 @@ unlock:
 }
 
 static unsigned long fault_around_pages __read_mostly =
-	65536 >> PAGE_SHIFT;
+	MAX(CONFIG_FAULT_AROUND_KB * SZ_1K, PAGE_SIZE) >> PAGE_SHIFT;
 
 #ifdef CONFIG_DEBUG_FS
 static int fault_around_bytes_get(void *data, u64 *val)

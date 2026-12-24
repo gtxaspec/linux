@@ -716,6 +716,18 @@ config PCP_BATCH_SCALE_MAX
 config PHYS_ADDR_T_64BIT
 	def_bool 64BIT
 
+config FAULT_AROUND_KB
+	int "Size of the area mapped around a file page fault (KB)"
+	depends on MMU
+	range 4 64
+	default 64
+	help
+	  A read fault on a file mapping also maps the pages around it that
+	  are in the page cache already. That saves faults, but each page
+	  that is never used costs time when it is mapped and unmapped, on
+	  CPUs with small caches more than a fault does. Rounded down to a
+	  power of two.
+
 config MMU_NOTIFIER
 	bool
 	select INTERVAL_TREE
