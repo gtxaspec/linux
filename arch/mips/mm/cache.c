@@ -160,7 +160,7 @@ void __update_cache(unsigned long address, pte_t pte)
 
 	if (folio_test_dcache_dirty(folio)) {
 		for (i = 0; i < folio_nr_pages(folio); i++) {
-			addr = (unsigned long)kmap_local_folio(folio, i);
+			addr = (unsigned long)kmap_local_folio(folio, i * PAGE_SIZE);
 
 			if (exec || pages_do_alias(addr, address))
 				flush_data_cache_page(addr);
