@@ -143,6 +143,34 @@ void __flush_anon_page(struct page *page, unsigned long vmaddr)
 
 EXPORT_SYMBOL(__flush_anon_page);
 
+static void flush_icache_folio(struct folio *folio)
+{
+	unsigned int i;
+
+	for (i = 0; i < folio_nr_pages(folio); i++) {
+		void *addr = kmap_local_folio(folio, i * PAGE_SIZE);
+
+		flush_icache_range((unsigned long)addr,
+				   (unsigned long)addr + PAGE_SIZE);
+		kunmap_local(addr);
+	}
+}
+
+/*
+ * The kernel wrote to a folio. If it belongs to a file that is mapped, somebody
+ * may be running it: do not wait for the next mapping.
+ */
+void __flush_icache_written_folio(struct folio *folio)
+{
+	if (folio_test_icache_clean(folio))
+		folio_clear_icache_clean(folio);
+
+	if (folio_mapped(folio) && folio_flush_mapping(folio) &&
+	    in_task() && !irqs_disabled())
+		flush_icache_folio(folio);
+}
+EXPORT_SYMBOL(__flush_icache_written_folio);
+
 /*
  * A page that gets mapped executable may still have content in the D-cache only,
  * and the I-cache may hold lines from an earlier use of the memory.
@@ -150,7 +178,6 @@ EXPORT_SYMBOL(__flush_anon_page);
 static void sync_icache_folio(struct folio *folio, pte_t pte)
 {
 	struct address_space *mapping;
-	unsigned int i;
 
 	/*
 	 * Leave the memory of drivers alone, a device may be writing to it. It
@@ -169,13 +196,7 @@ static void sync_icache_folio(struct folio *folio, pte_t pte)
 	if (pte_no_exec(pte))
 		return;
 
-	for (i = 0; i < folio_nr_pages(folio); i++) {
-		void *addr = kmap_local_folio(folio, i * PAGE_SIZE);
-
-		flush_icache_range((unsigned long)addr,
-				   (unsigned long)addr + PAGE_SIZE);
-		kunmap_local(addr);
-	}
+	flush_icache_folio(folio);
 
 	mapping = folio_flush_mapping(folio);
 	if (!mapping || !mapping_writably_mapped(mapping))
