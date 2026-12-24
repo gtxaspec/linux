@@ -70,6 +70,7 @@
 #define MACPHYC_RX_DELAY_PS_MIN		20
 
 #define INGENIC_MAC_RING_SIZE		128
+#define INGENIC_MAC_TX_COAL_US		1000
 
 enum ingenic_mac_version {
 	ID_JZ4775,
@@ -373,6 +374,13 @@ static int ingenic_mac_probe(struct platform_device *pdev)
 	 */
 	plat_dat->dma_rx_size = INGENIC_MAC_RING_SIZE;
 	plat_dat->dma_tx_size = INGENIC_MAC_RING_SIZE;
+
+	/* Let the timer alone complete transmits: 1 ms is 8 full size frames at
+	 * 100 Mbit/s. At 1 Gbit/s the ring could fill up in that time.
+	 */
+	if (plat_dat->phy_interface == PHY_INTERFACE_MODE_MII ||
+	    plat_dat->phy_interface == PHY_INTERFACE_MODE_RMII)
+		plat_dat->tx_coal_usecs = INGENIC_MAC_TX_COAL_US;
 
 	plat_dat->bsp_priv = mac;
 	plat_dat->set_phy_intf_sel = ingenic_set_phy_intf_sel;
