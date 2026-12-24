@@ -196,8 +196,7 @@ void copy_user_highpage(struct page *to, struct page *from,
 	if ((vma->vm_flags & VM_EXEC) && !cpu_has_ic_fills_f_dc)
 		flush_icache_range((unsigned long)vto,
 				   (unsigned long)vto + PAGE_SIZE);
-	else if (!cpu_has_ic_fills_f_dc ||
-		 pages_do_alias((unsigned long)vto, vaddr & PAGE_MASK))
+	else if (pages_do_alias((unsigned long)vto, vaddr & PAGE_MASK))
 		flush_data_cache_page((unsigned long)vto);
 	folio_mark_data(page_folio(to));
 	kunmap_atomic(vto);
