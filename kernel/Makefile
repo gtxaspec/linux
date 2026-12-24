@@ -213,5 +213,7 @@ $(obj)/kheaders.md5: $(obj)/kheaders-srclist FORCE
 
 clean-files := kheaders.md5 kheaders-srclist kheaders-objlist
 
+CFLAGS_exit.o += $(CC_FLAGS_HOT)
+CFLAGS_fork.o += $(CC_FLAGS_HOT)
 CFLAGS_softirq.o += $(CC_FLAGS_HOT)
 CFLAGS_workqueue.o += $(CC_FLAGS_HOT)

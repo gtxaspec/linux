@@ -350,3 +350,6 @@ CONTEXT_ANALYSIS_test_context-analysis.o := y
 obj-$(CONFIG_CONTEXT_ANALYSIS_TEST) += test_context-analysis.o
 
 subdir-$(CONFIG_FORTIFY_SOURCE) += test_fortify
+
+CFLAGS_rbtree.o += $(CC_FLAGS_HOT)
+CFLAGS_xarray.o += $(CC_FLAGS_HOT)

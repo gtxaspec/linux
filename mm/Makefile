@@ -150,4 +150,17 @@ obj-$(CONFIG_TMPFS_QUOTA) += shmem_quota.o
 obj-$(CONFIG_LAZY_MMU_MODE_KUNIT_TEST) += tests/lazy_mmu_mode_kunit.o
 obj-$(CONFIG_MEM_ALLOC_PROFILING) += alloc_tag.o
 
+CFLAGS_filemap.o += $(CC_FLAGS_HOT)
+CFLAGS_folio.o += $(CC_FLAGS_HOT)
+CFLAGS_interval_tree.o += $(CC_FLAGS_HOT)
+CFLAGS_memory.o += $(CC_FLAGS_HOT)
+CFLAGS_mmap.o += $(CC_FLAGS_HOT)
+CFLAGS_mmap_lock.o += $(CC_FLAGS_HOT)
+CFLAGS_mmu_gather.o += $(CC_FLAGS_HOT)
+CFLAGS_mprotect.o += $(CC_FLAGS_HOT)
+CFLAGS_pgtable-generic.o += $(CC_FLAGS_HOT)
+CFLAGS_rmap.o += $(CC_FLAGS_HOT)
 CFLAGS_slub.o += $(CC_FLAGS_HOT)
+CFLAGS_swap_state.o += $(CC_FLAGS_HOT)
+CFLAGS_util.o += $(CC_FLAGS_HOT)
+CFLAGS_vma.o += $(CC_FLAGS_HOT)
