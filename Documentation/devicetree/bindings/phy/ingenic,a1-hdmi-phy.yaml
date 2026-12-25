@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/ingenic,a1-hdmi-phy.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 HDMI PHY
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The HDMI PHY of the Ingenic A1, of the Innosilicon kind with memory mapped
+  registers, which runs from the 24 MHz oscillator. Its pre-PLL makes the
+  pixel clock for the display timing generator, a clock that the PHY
+  provides. The multiplexer of the timing generator's clock chooses between
+  that clock and a divider; the PHY selects its own clock once it is on, and
+  the divider again when it is off, so that the generator never loses its
+  clock.
+
+properties:
+  compatible:
+    const: ingenic,a1-hdmi-phy
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Reference oscillator
+      - description: Gate of the HDMI transmitter, in whose register window the PHY sits
+      - description: Gate of the display block, which the same window needs
+      - description: Clock of the display timing generator, a multiplexer
+      - description: The divider that the multiplexer chooses while the PHY is off
+
+  clock-names:
+    items:
+      - const: ref
+      - const: hdmi
+      - const: vde
+      - const: pixel
+      - const: vdev
+
+  "#phy-cells":
+    const: 0
+
+  "#clock-cells":
+    const: 0
+
+  clock-output-names:
+    maxItems: 1
+
+required:
+  - clock-output-names
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+  - "#phy-cells"
+  - "#clock-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    phy@10075000 {
+        compatible = "ingenic,a1-hdmi-phy";
+        reg = <0x10075000 0x1000>;
+        clocks = <&cgu A1_CLK_EXCLK>, <&cgu A1_CLK_HDMI>, <&cgu A1_CLK_VDE>,
+                 <&cgu A1_CLK_VDEV_PIX>, <&cgu A1_CLK_VDEV>;
+        clock-names = "ref", "hdmi", "vde", "pixel", "vdev";
+        #phy-cells = <0>;
+        #clock-cells = <0>;
+        clock-output-names = "hdmiphy";
+    };
