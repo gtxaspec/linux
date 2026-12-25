@@ -40,3 +40,26 @@ config DRM_INGENIC_DW_HDMI
 	  Choose this option to enable Synopsys DesignWare HDMI based driver.
 	  If you want to enable HDMI on Ingenic JZ4780 or A1 based SoC, you
 	  should select this option.
+
+config DRM_INGENIC_A1
+	tristate "DRM Support for the Ingenic A1 display controller"
+	depends on DRM && OF && COMMON_CLK
+	depends on MACH_A1 || COMPILE_TEST
+	select DRM_BRIDGE
+	select DRM_BRIDGE_CONNECTOR
+	select DRM_CLIENT_SELECTION
+	select DRM_DISPLAY_CONNECTOR
+	select DRM_DISPLAY_HELPER
+	select DRM_GEM_DMA_HELPER
+	select DRM_KMS_HELPER
+	help
+	  Choose this option for the video display engine of the Ingenic
+	  A1, which drives its HDMI transmitter.
+
+	  The frame buffers are allocated contiguously: enable CMA with
+	  an area that holds the largest one (a 3840x2160 XRGB8888 frame
+	  buffer is 32 MiB).
+
+	  At 3840x2160 and 30 Hz the 32 bit formats need about 1 GB/s of
+	  memory bandwidth and can underflow while other masters saturate
+	  the memory; use a 16 bit format there.
