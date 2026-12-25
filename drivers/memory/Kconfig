@@ -231,6 +231,16 @@ config STM32_OMM
 	    - chip select selection override.
 	    - the time between 2 transactions in multiplexed mode.
 
+config INGENIC_A1_DDRC
+	bool "Ingenic A1 DDR controller port priorities"
+	depends on MACH_A1 || COMPILE_TEST
+	depends on OF
+	default MACH_A1
+	help
+	  This driver sets the priorities of the DDR controller's ports of the
+	  Ingenic A1, as the device tree gives them. Without it a heavy writer
+	  can starve the display engine at high resolutions.
+
 source "drivers/memory/samsung/Kconfig"
 source "drivers/memory/tegra/Kconfig"
 
