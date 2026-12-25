@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/bridge/ingenic,a1-dw-hdmi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 HDMI Transmitter
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description: |
+  The HDMI transmitter in the Ingenic A1 is a Synopsys DesignWare HDMI 2.0
+  TX controller IP. Its PHY is a separate block, which the transmitter
+  uses through the generic PHY framework.
+
+allOf:
+  - $ref: synopsys,dw-hdmi.yaml#
+
+properties:
+  compatible:
+    const: ingenic,a1-dw-hdmi
+
+  reg-io-width:
+    const: 4
+
+  clocks:
+    items:
+      - description: Gate of the transmitter
+      - description: Oscillator that its register interface and DDC master run from
+      - description: Gate of the display block, behind which the transmitter sits
+
+  clock-names:
+    items:
+      - const: iahb
+      - const: isfr
+      - const: vde
+
+  phys:
+    maxItems: 1
+
+  phy-names:
+    const: hdmi
+
+  ports:
+    $ref: /schemas/graph.yaml#/properties/ports
+
+    properties:
+      port@0:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: Input from the display controller output.
+
+      port@1:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: Link to the HDMI connector.
+
+required:
+  - compatible
+  - reg
+  - reg-io-width
+  - interrupts
+  - clocks
+  - clock-names
+  - phys
+  - phy-names
+  - ports
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    hdmi@13380000 {
+        compatible = "ingenic,a1-dw-hdmi";
+        reg = <0x13380000 0x20000>;
+        reg-io-width = <4>;
+        interrupt-parent = <&intc>;
+        interrupts = <18>;
+        clocks = <&cgu A1_CLK_HDMI>, <&cgu A1_CLK_EXCLK>, <&cgu A1_CLK_VDE>;
+        clock-names = "iahb", "isfr", "vde";
+        phys = <&hdmi_phy>;
+        phy-names = "hdmi";
+
+        ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            port@0 {
+                reg = <0>;
+                hdmi_in: endpoint {
+                    remote-endpoint = <&display_out>;
+                };
+            };
+
+            port@1 {
+                reg = <1>;
+                hdmi_out: endpoint {
+                    remote-endpoint = <&hdmi_con>;
+                };
+            };
+        };
+    };
