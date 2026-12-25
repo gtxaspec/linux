@@ -90,16 +90,22 @@ properties:
     maxItems: 1
 
   clocks:
+    minItems: 2
     items:
       - description: External oscillator clock
       - description: Internal 32 kHz RTC clock
+      - description:
+          Pixel clock that the HDMI PHY provides, one of the parents of the
+          display timing generator's clock (A1 only)
 
   clock-names:
+    minItems: 2
     items:
       - const: ext
       - enum:
           - rtc
           - osc32k # Different name, same clock
+      - const: hdmiphy
 
   assigned-clocks:
     minItems: 1
@@ -119,6 +125,19 @@ required:
   - reg
   - clocks
   - clock-names
+
+if:
+  not:
+    properties:
+      compatible:
+        contains:
+          const: ingenic,a1-cgu
+then:
+  properties:
+    clocks:
+      maxItems: 2
+    clock-names:
+      maxItems: 2
 
 patternProperties:
   "^usb-phy@[a-f0-9]+$":

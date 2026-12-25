@@ -92,5 +92,6 @@
 #define A1_CLK_OTGPHY0	77
 #define A1_CLK_OTGPHY1	78
 #define A1_CLK_OTGPHY2	79
+#define A1_CLK_VDEV_PIX	80
 
 #endif /* __DT_BINDINGS_CLOCK_A1_CGU_H__ */
