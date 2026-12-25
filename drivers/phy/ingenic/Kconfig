@@ -12,3 +12,15 @@ config PHY_INGENIC_USB
 	help
 	  This driver provides USB PHY support for the USB controller found
 	  on the JZ-series, T-series and X-series SoCs from Ingenic.
+
+config PHY_INGENIC_A1_HDMI
+	tristate "Ingenic A1 HDMI PHY Driver"
+	depends on MIPS || COMPILE_TEST
+	depends on COMMON_CLK && OF
+	select GENERIC_PHY
+	select REGMAP_MMIO
+	help
+	  Enable this to support the HDMI PHY of the Ingenic A1 SoC. It
+	  is of the Innosilicon kind that Rockchip's RK3328 has. It
+	  provides the pixel clock of the display timing generator while
+	  it is on, and connects it to the generator.
