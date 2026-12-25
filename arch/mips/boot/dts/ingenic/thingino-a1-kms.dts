@@ -54,3 +54,7 @@
 &hdmi_phy {
 	status = "okay";
 };
+
+&ddrc {
+	ingenic,port-priority = <2 2 15 2 2 2 2 2>;
+};
