@@ -6195,6 +6195,9 @@ static int a1_sfc0_data_pins[] = { 0x54, 0x55, 0x56, 0x57, };
 static int a1_sfc0_clk_pins[] = { 0x58, };
 static int a1_sfc0_ce_pins[] = { 0x59, };
 static int a1_sfc1_pins[] = { 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, };
+static int a1_hdmi_ddc_pins[] = { 0x3d, 0x3e, };
+static int a1_hdmi_hot_pins[] = { 0x3f, };
+static int a1_hdmi_cec_pins[] = { 0x3c, };
 static int a1_mac0_pins[] = {
 	0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
 	0x0c,
@@ -6240,6 +6243,9 @@ static const struct group_desc a1_groups[] = {
 	INGENIC_PIN_GROUP("sfc0-clk", a1_sfc0_clk, 0),
 	INGENIC_PIN_GROUP("sfc0-ce", a1_sfc0_ce, 0),
 	INGENIC_PIN_GROUP("sfc1", a1_sfc1, 1),
+	INGENIC_PIN_GROUP("hdmi-ddc", a1_hdmi_ddc, 1),
+	INGENIC_PIN_GROUP("hdmi-hot", a1_hdmi_hot, 1),
+	INGENIC_PIN_GROUP("hdmi-cec", a1_hdmi_cec, 1),
 	INGENIC_PIN_GROUP("mac0", a1_mac0, 0),
 	INGENIC_PIN_GROUP("mac0-mdio", a1_mac0_mdio, 0),
 	INGENIC_PIN_GROUP("mac1", a1_mac1, 0),
@@ -6285,6 +6291,9 @@ static const char * const a1_sfc0_groups[] = {
 };
 
 static const char * const a1_sfc1_groups[] = { "sfc1", };
+static const char * const a1_hdmi_ddc_groups[] = { "hdmi-ddc", };
+static const char * const a1_hdmi_hot_groups[] = { "hdmi-hot", };
+static const char * const a1_hdmi_cec_groups[] = { "hdmi-cec", };
 
 static const char * const a1_mac0_groups[] = { "mac0", "mac0-mdio", };
 
@@ -6310,6 +6319,9 @@ static const struct pinfunction a1_functions[] = {
 	INGENIC_PIN_FUNCTION("ssi1", a1_ssi1),
 	INGENIC_PIN_FUNCTION("sfc0", a1_sfc0),
 	INGENIC_PIN_FUNCTION("sfc1", a1_sfc1),
+	INGENIC_PIN_FUNCTION("hdmi-ddc", a1_hdmi_ddc),
+	INGENIC_PIN_FUNCTION("hdmi-hot", a1_hdmi_hot),
+	INGENIC_PIN_FUNCTION("hdmi-cec", a1_hdmi_cec),
 	INGENIC_PIN_FUNCTION("mac0", a1_mac0),
 	INGENIC_PIN_FUNCTION("mac1", a1_mac1),
 	INGENIC_PIN_FUNCTION("pwm0", a1_pwm0),
