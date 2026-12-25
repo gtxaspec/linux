@@ -14,6 +14,12 @@
 #include "cgu.h"
 #include "pm.h"
 
+/*
+ * The PHY clock that the DT wires in, not one for consumers: the next ID
+ * added to the header must move this one.
+ */
+#define A1_CLK_HDMIPHY_EXT	(A1_CLK_VDEV_PIX + 1)
+
 /* CGU register offsets */
 #define CGU_REG_CPCCR		0x00
 #define CGU_REG_APLL		0x10
@@ -486,6 +492,18 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		.parents = A1_PLL_PARENTS,
 		.mux = { CGU_REG_VDEVCDR, 30, 2 },
 		.div = A1_CDR_DIV(CGU_REG_VDEVCDR, 8),
+	},
+
+	/* the HDMI PHY's pixel clock: its driver provides it, the DT wires it */
+	[A1_CLK_HDMIPHY_EXT] = {
+		"hdmiphy", CGU_CLK_EXT_LATE,
+	},
+
+	/* what the display timing generator runs from: bit 11 of VDEVCDR */
+	[A1_CLK_VDEV_PIX] = {
+		"vdev_pix", CGU_CLK_MUX | CGU_CLK_MUX_GLITCHFREE,
+		.parents = { A1_CLK_HDMIPHY_EXT, A1_CLK_VDEV, -1, -1 },
+		.mux = { CGU_REG_VDEVCDR, 11, 1 },
 	},
 
 	[A1_CLK_VDEA] = {

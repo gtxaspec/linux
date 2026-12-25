@@ -224,6 +224,7 @@ struct ingenic_cgu_clk_info {
 		CGU_CLK_FIXDIV		= BIT(6),
 		CGU_CLK_CUSTOM		= BIT(7),
 		CGU_CLK_FRAC		= BIT(8),
+		CGU_CLK_EXT_LATE	= BIT(9),
 	} type;
 
 	unsigned long flags;
@@ -251,6 +252,8 @@ struct ingenic_cgu_clk_info {
  * @base: the ioremap'ed base address of the CGU registers
  * @clock_info: an array containing information about implemented clocks
  * @clocks: used to provide clocks to DT, allows lookup of struct clk*
+ * @late_names: names of the clocks that another driver provides later, by
+ *              clock ID; NULL where the DT does not wire one
  * @lock: lock to be held whilst manipulating CGU registers
  * @clear_ce: clear a divider's change enable bit once the change is done
  */
@@ -260,6 +263,7 @@ struct ingenic_cgu {
 
 	const struct ingenic_cgu_clk_info *clock_info;
 	struct clk_onecell_data clocks;
+	const char **late_names;
 
 	spinlock_t lock;
 	bool clear_ce;

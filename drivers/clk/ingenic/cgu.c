@@ -821,6 +821,9 @@ static const char *ingenic_cgu_parent_name(struct ingenic_cgu *cgu,
 	if (cgu->clocks.clks[idx])
 		return __clk_get_name(cgu->clocks.clks[idx]);
 
+	if (cgu->late_names[idx])
+		return cgu->late_names[idx];
+
 	return cgu->clock_info[idx].name;
 }
 
@@ -839,6 +842,22 @@ static int ingenic_register_clock(struct ingenic_cgu *cgu, unsigned idx)
 	/* An unnamed, typeless entry is a clock ID this SoC lacks */
 	if (!clk_info->type && !clk_info->name)
 		return 0;
+
+	/*
+	 * A clock that a driver probed later provides: only its name is needed
+	 * here, the clock framework adopts the orphans once it appears. A DT
+	 * that does not wire it leaves it out, and the clocks that need it.
+	 */
+	if (clk_info->type == CGU_CLK_EXT_LATE)
+		return 0;
+
+	for (i = 0; i < ARRAY_SIZE(clk_info->parents); i++) {
+		int parent = clk_info->parents[i];
+
+		if (parent >= 0 && cgu->clock_info[parent].type == CGU_CLK_EXT_LATE &&
+		    !cgu->late_names[parent])
+			return 0;
+	}
 
 	if (clk_info->type == CGU_CLK_EXT) {
 		clk = of_clk_get_by_name(cgu->np, clk_info->name);
@@ -1019,6 +1038,24 @@ int ingenic_cgu_register_clocks(struct ingenic_cgu *cgu)
 		goto err_out;
 	}
 
+	cgu->late_names = kzalloc_objs(*cgu->late_names, cgu->clocks.clk_num);
+	if (!cgu->late_names) {
+		err = -ENOMEM;
+		goto err_out_clks;
+	}
+
+	for (i = 0; i < cgu->clocks.clk_num; i++) {
+		const struct ingenic_cgu_clk_info *info = &cgu->clock_info[i];
+		int pos;
+
+		if (info->type != CGU_CLK_EXT_LATE)
+			continue;
+
+		pos = of_property_match_string(cgu->np, "clock-names", info->name);
+		if (pos >= 0)
+			cgu->late_names[i] = of_clk_get_parent_name(cgu->np, pos);
+	}
+
 	for (i = 0; i < cgu->clocks.clk_num; i++) {
 		err = ingenic_register_clock(cgu, i);
 		if (err)
@@ -1041,6 +1078,8 @@ err_out_unregister:
 		else
 			clk_unregister(cgu->clocks.clks[i]);
 	}
+	kfree(cgu->late_names);
+err_out_clks:
 	kfree(cgu->clocks.clks);
 err_out:
 	return err;
