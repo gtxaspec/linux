@@ -128,8 +128,8 @@
 
 		#clock-cells = <1>;
 
-		clocks = <&exclk>, <&rtclk>;
-		clock-names = "ext", "rtc";
+		clocks = <&exclk>, <&rtclk>, <&hdmi_phy>;
+		clock-names = "ext", "rtc", "hdmiphy";
 
 		mac0_phy_ctrl: mac-phy-ctrl@c8 {
 			compatible = "syscon";
@@ -794,6 +794,89 @@
 		clock-names = "gate_vde", "gate_hdmi", "gate_vga",
 			      "div_vdev", "div_vdea", "div_vdem",
 			      "mux_vdev", "mux_vdea", "mux_vdem";
+
+		status = "disabled";
+	};
+
+	/* The same hardware as the vde node: enable one of the two */
+	display: display-controller@13300000 {
+		compatible = "ingenic,a1-display";
+		reg = <0x13300000 0x80000>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <20>;
+
+		clocks = <&cgu A1_CLK_VDE>, <&cgu A1_CLK_VDEM>,
+			 <&cgu A1_CLK_VDEV_PIX>;
+		clock-names = "gate", "work", "pixel";
+
+		/* the work clock divides the 1104 MHz of the CPU PLL, as it does after reset */
+		assigned-clocks = <&cgu A1_CLK_VDEA>, <&cgu A1_CLK_VDEM>;
+		assigned-clock-parents = <0>, <&cgu A1_CLK_SCLKA>;
+		assigned-clock-rates = <700000000>, <0>;
+
+		status = "disabled";
+
+		port {
+			display_out: endpoint {
+				remote-endpoint = <&hdmi_in>;
+			};
+		};
+	};
+
+	hdmi: hdmi@13380000 {
+		compatible = "ingenic,a1-dw-hdmi";
+		reg = <0x13380000 0x20000>;
+		reg-io-width = <4>;
+
+		interrupt-parent = <&intc>;
+		interrupts = <18>;
+
+		/*
+		 * The register interface and its DDC master run from the 24 MHz
+		 * oscillator; the display block's gate has to be open to reach
+		 * the transmitter at all.
+		 */
+		clocks = <&cgu A1_CLK_HDMI>, <&cgu A1_CLK_EXCLK>, <&cgu A1_CLK_VDE>;
+		clock-names = "iahb", "isfr", "vde";
+
+		phys = <&hdmi_phy>;
+		phy-names = "hdmi";
+
+		status = "disabled";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+
+				hdmi_in: endpoint {
+					remote-endpoint = <&display_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+
+				hdmi_out: endpoint {
+				};
+			};
+		};
+	};
+
+	hdmi_phy: phy@10075000 {
+		compatible = "ingenic,a1-hdmi-phy";
+		reg = <0x10075000 0x1000>;
+
+		clocks = <&cgu A1_CLK_EXCLK>, <&cgu A1_CLK_HDMI>, <&cgu A1_CLK_VDE>,
+			 <&cgu A1_CLK_VDEV_PIX>, <&cgu A1_CLK_VDEV>;
+		clock-names = "ref", "hdmi", "vde", "pixel", "vdev";
+
+		#phy-cells = <0>;
+		#clock-cells = <0>;
+		clock-output-names = "hdmiphy";
 
 		status = "disabled";
 	};
