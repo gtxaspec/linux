@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * The generic A1 board with the display, HDMI transmitter and PHY of the
+ * mainline drivers, in place of the vde node.
+ */
+#include "thingino-a1.dts"
+
+/ {
+	model = "Thingino A1 Generic Board with KMS";
+
+	hdmi-connector {
+		compatible = "hdmi-connector";
+		type = "a";
+
+		port {
+			hdmi_con: endpoint {
+				remote-endpoint = <&hdmi_out>;
+			};
+		};
+	};
+};
+
+&pinctrl {
+	pins_hdmi_ddc: hdmi-ddc {
+		function = "hdmi-ddc";
+		groups = "hdmi-ddc";
+	};
+
+	pins_hdmi_hot: hdmi-hot {
+		function = "hdmi-hot";
+		groups = "hdmi-hot";
+	};
+};
+
+&vde {
+	status = "disabled";
+};
+
+&hdmi_out {
+	remote-endpoint = <&hdmi_con>;
+};
+
+&display {
+	status = "okay";
+};
+
+&hdmi {
+	status = "okay";
+
+	pinctrl-names = "default";
+	pinctrl-0 = <&pins_hdmi_ddc>, <&pins_hdmi_hot>;
+};
+
+&hdmi_phy {
+	status = "okay";
+};
