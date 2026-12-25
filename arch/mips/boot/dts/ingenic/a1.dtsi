@@ -777,6 +777,11 @@
 		status = "disabled";
 	};
 
+	ddrc: memory-controller@13012000 {
+		compatible = "ingenic,a1-ddrc";
+		reg = <0x13012000 0x100>;
+	};
+
 	vde: display@13300000 {
 		compatible = "ingenic,a1-vde";
 		reg = <0x13300000 0xa0000>, <0x10075000 0x1000>,
