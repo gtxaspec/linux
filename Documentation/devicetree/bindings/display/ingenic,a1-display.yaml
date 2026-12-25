@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/ingenic,a1-display.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 Display Controller
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description: |
+  The video display engine (VDE) of the Ingenic A1: video layers, a graphics
+  layer, a cursor layer, a mixer and the output timing generator. This is the
+  part of it that is described here, the registers up to the HDMI transmitter
+  (which has its own node).
+
+properties:
+  compatible:
+    const: ingenic,a1-display
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: Gate of the block
+      - description: Work clock of the mixer, at the pixel rate or above it
+      - description: Clock of the output timing generator, from the HDMI PHY or a divider
+
+  clock-names:
+    items:
+      - const: gate
+      - const: work
+      - const: pixel
+
+  port:
+    $ref: /schemas/graph.yaml#/properties/port
+    description: Output to the HDMI transmitter.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - port
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    display-controller@13300000 {
+        compatible = "ingenic,a1-display";
+        reg = <0x13300000 0x80000>;
+        interrupt-parent = <&intc>;
+        interrupts = <20>;
+        clocks = <&cgu A1_CLK_VDE>, <&cgu A1_CLK_VDEM>,
+                 <&cgu A1_CLK_VDEV_PIX>;
+        clock-names = "gate", "work", "pixel";
+
+        port {
+            display_out: endpoint {
+                remote-endpoint = <&hdmi_in>;
+            };
+        };
+    };
