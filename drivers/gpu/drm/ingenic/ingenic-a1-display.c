@@ -189,6 +189,8 @@
 
 #define A1_VDE_PITCH_ALIGN		8
 #define A1_VDE_MAX_CLOCK		297000
+/* the output timing and the layers are not meant for less */
+#define A1_VDE_MIN_MODE			32
 
 /* the graphics layer's format numbers */
 #define A1_VDE_FMT_ARGB8888		0
@@ -1300,6 +1302,9 @@ a1_display_crtc_mode_valid(struct drm_crtc *crtc,
 
 	if (mode->clock > A1_VDE_MAX_CLOCK)
 		return MODE_CLOCK_HIGH;
+
+	if (mode->hdisplay < A1_VDE_MIN_MODE || mode->vdisplay < A1_VDE_MIN_MODE)
+		return MODE_BAD;
 
 	return MODE_OK;
 }
