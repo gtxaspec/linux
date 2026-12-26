@@ -79,6 +79,8 @@ struct hantro_irq {
  * @late_postproc:		postproc must be set up at the end of the job
  * @vc8000d:			core is a VC8000D: some registers are not where the G2
  *				has them
+ * @postproc_ref_pool:		allocate reference buffers for the pictures that are
+ *				references, not for each capture buffer
  * @clk_off_when_idle:		the clock must not stay on between jobs
  * @shared_devices:		an array of device ids that cannot run concurrently
  */
@@ -106,6 +108,7 @@ struct hantro_variant {
 	unsigned int legacy_regs : 1;
 	unsigned int late_postproc : 1;
 	unsigned int vc8000d : 1;
+	unsigned int postproc_ref_pool : 1;
 	unsigned int clk_off_when_idle : 1;
 	const struct of_device_id *shared_devices;
 };
@@ -510,6 +513,8 @@ vb2_to_hantro_decoded_buf(struct vb2_buffer *buf)
 void hantro_postproc_disable(struct hantro_ctx *ctx);
 void hantro_postproc_enable(struct hantro_ctx *ctx);
 int hantro_postproc_init(struct hantro_ctx *ctx);
+void hantro_postproc_mark_ref(struct hantro_ctx *ctx, unsigned long *refs, u64 ts);
+void hantro_postproc_keep_refs(struct hantro_ctx *ctx, const unsigned long *refs);
 void hantro_postproc_free(struct hantro_ctx *ctx);
 int hanto_postproc_enum_framesizes(struct hantro_ctx *ctx,
 				   struct v4l2_frmsizeenum *fsize);

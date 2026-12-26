@@ -139,5 +139,6 @@ const struct hantro_variant a1_vdec_variant = {
 	.clk_names = a1_vdec_clk_names,
 	.num_clocks = ARRAY_SIZE(a1_vdec_clk_names),
 	.vc8000d = 1,
+	.postproc_ref_pool = 1,
 	.clk_off_when_idle = 1,
 };

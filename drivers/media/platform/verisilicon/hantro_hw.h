@@ -341,9 +341,12 @@ struct hantro_av1_dec_hw_ctx {
  * struct hantro_postproc_ctx
  *
  * @dec_q:		References buffers, in decoder format.
+ * @user:		With postproc_ref_pool: index + 1 of the capture buffer whose
+ *			picture is in a reference buffer, 0 for none
  */
 struct hantro_postproc_ctx {
 	struct hantro_aux_buf dec_q[MAX_POSTPROC_BUFFERS];
+	u8 user[MAX_POSTPROC_BUFFERS];
 };
 
 /**

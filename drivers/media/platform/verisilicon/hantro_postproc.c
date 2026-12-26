@@ -252,6 +252,10 @@ int hantro_postproc_init(struct hantro_ctx *ctx)
 	unsigned int i;
 	int ret;
 
+	memset(ctx->postproc.user, 0, sizeof(ctx->postproc.user));
+	if (ctx->dev->variant->postproc_ref_pool)
+		return 0;
+
 	for (i = 0; i < num_buffers; i++) {
 		ret = hantro_postproc_alloc(ctx, i);
 		if (ret) {
@@ -263,10 +267,58 @@ int hantro_postproc_init(struct hantro_ctx *ctx)
 	return 0;
 }
 
+void hantro_postproc_mark_ref(struct hantro_ctx *ctx, unsigned long *refs, u64 ts)
+{
+	struct vb2_buffer *buf = vb2_find_buffer(v4l2_m2m_get_dst_vq(ctx->fh.m2m_ctx), ts);
+
+	if (buf)
+		__set_bit(buf->index, refs);
+}
+
+/*
+ * Before a job asks for the address of a picture: @refs are the capture
+ * buffers whose pictures are references for this or a later one.
+ */
+void hantro_postproc_keep_refs(struct hantro_ctx *ctx, const unsigned long *refs)
+{
+	u8 *user = ctx->postproc.user;
+	unsigned int i;
+
+	for (i = 0; i < MAX_POSTPROC_BUFFERS; i++)
+		if (user[i] && !test_bit(user[i] - 1, refs))
+			user[i] = 0;
+}
+
+static unsigned int hantro_postproc_dec_buf(struct hantro_ctx *ctx, unsigned int index)
+{
+	unsigned int i, unused = MAX_POSTPROC_BUFFERS, empty = MAX_POSTPROC_BUFFERS;
+	u8 *user = ctx->postproc.user;
+
+	if (!ctx->dev->variant->postproc_ref_pool)
+		return index;
+
+	for (i = 0; i < MAX_POSTPROC_BUFFERS; i++) {
+		if (user[i] == index + 1)
+			return i;
+		if (user[i])
+			continue;
+		if (ctx->postproc.dec_q[i].cpu)
+			unused = min(unused, i);
+		else
+			empty = min(empty, i);
+	}
+	/* As many as capture buffers can be: one is always left */
+	i = unused < MAX_POSTPROC_BUFFERS ? unused : empty;
+	user[i] = index + 1;
+
+	return i;
+}
+
 dma_addr_t
 hantro_postproc_get_dec_buf_addr(struct hantro_ctx *ctx, int index)
 {
-	struct hantro_aux_buf *priv = &ctx->postproc.dec_q[index];
+	unsigned int slot = hantro_postproc_dec_buf(ctx, index);
+	struct hantro_aux_buf *priv = &ctx->postproc.dec_q[slot];
 	unsigned int buf_size = hantro_postproc_buffer_size(ctx);
 	struct hantro_dev *vpu = ctx->dev;
 	int ret;
@@ -280,7 +332,7 @@ hantro_postproc_get_dec_buf_addr(struct hantro_ctx *ctx, int index)
 
 	if (!priv->cpu) {
 		/* buffer not already allocated, try getting a new one */
-		ret = hantro_postproc_alloc(ctx, index);
+		ret = hantro_postproc_alloc(ctx, slot);
 		if (ret)
 			return 0;
 	}

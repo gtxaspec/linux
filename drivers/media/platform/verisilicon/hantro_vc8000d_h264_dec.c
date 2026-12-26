@@ -186,6 +186,18 @@ static int set_buffers(struct hantro_ctx *ctx)
 	return 0;
 }
 
+static void keep_refs(struct hantro_ctx *ctx)
+{
+	const struct v4l2_h264_dpb_entry *dpb = ctx->h264_dec.dpb;
+	DECLARE_BITMAP(refs, MAX_POSTPROC_BUFFERS) = {};
+	unsigned int i;
+
+	for (i = 0; i < HANTRO_H264_DPB_SIZE; i++)
+		if (dpb[i].flags & V4L2_H264_DPB_ENTRY_FLAG_ACTIVE)
+			hantro_postproc_mark_ref(ctx, refs, dpb[i].reference_ts);
+	hantro_postproc_keep_refs(ctx, refs);
+}
+
 int hantro_vc8000d_h264_dec_run(struct hantro_ctx *ctx)
 {
 	const struct hantro_h264_dec_ctrls *ctrls = &ctx->h264_dec.ctrls;
@@ -203,6 +215,7 @@ int hantro_vc8000d_h264_dec_run(struct hantro_ctx *ctx)
 				    V4L2_H264_DECODE_PARAM_FLAG_BOTTOM_FIELD))
 		return -EINVAL;
 
+	keep_refs(ctx);
 	hantro_vc8000d_prepare_run(ctx);
 	set_params(ctx);
 	set_ref_lists(ctx);

@@ -390,6 +390,19 @@ static void set_ref_pic_list(struct hantro_ctx *ctx)
 	}
 }
 
+static void keep_refs(struct hantro_ctx *ctx)
+{
+	const struct v4l2_ctrl_hevc_decode_params *params = ctx->hevc_dec.ctrls.decode_params;
+	unsigned int num = min_t(unsigned int, params->num_active_dpb_entries,
+				 ARRAY_SIZE(params->dpb));
+	DECLARE_BITMAP(refs, MAX_POSTPROC_BUFFERS) = {};
+	unsigned int i;
+
+	for (i = 0; i < num; i++)
+		hantro_postproc_mark_ref(ctx, refs, params->dpb[i].timestamp);
+	hantro_postproc_keep_refs(ctx, refs);
+}
+
 static int set_ref(struct hantro_ctx *ctx)
 {
 	const struct hantro_hevc_dec_ctrls *ctrls = &ctx->hevc_dec.ctrls;
@@ -613,6 +626,9 @@ int hantro_g2_hevc_dec_run(struct hantro_ctx *ctx)
 	ret = hantro_hevc_dec_prepare_run(ctx);
 	if (ret)
 		return ret;
+
+	if (vpu->variant->postproc_ref_pool)
+		keep_refs(ctx);
 
 	if (vpu->variant->vc8000d)
 		hantro_vc8000d_prepare_run(ctx);
