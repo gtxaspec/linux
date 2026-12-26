@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0
+
+comment "Ingenic media platform drivers"
+
+source "drivers/media/platform/ingenic/a1-ipu/Kconfig"

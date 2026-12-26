@@ -13180,6 +13180,13 @@ F:	samples/bpf/ibumad_kern.c
 F:	samples/bpf/ibumad_user.c
 F:	tools/testing/selftests/rdma/
 
+INGENIC A1 IPU V4L2 DRIVER
+M:	Alfonso Gamboa <gtxent@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/ingenic,a1-ipu.yaml
+F:	drivers/media/platform/ingenic/
+
 INGENIC JZ4780 NAND DRIVER
 M:	Harvey Hunt <harveyhuntnexus@gmail.com>
 L:	linux-mtd@lists.infradead.org

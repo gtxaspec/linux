@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-2.0
+
+config VIDEO_INGENIC_A1_IPU
+	tristate "Ingenic A1 IPU 2D engine (scaler, colour converter)"
+	depends on V4L_MEM2MEM_DRIVERS
+	depends on VIDEO_DEV
+	depends on MACH_A1 || COMPILE_TEST
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_MEM2MEM_DEV
+	help
+	  This is a V4L2 memory-to-memory driver for the 2D engine of the
+	  Ingenic A1 SoC. It scales, crops, flips and converts the colours
+	  of frames in memory, from YUV (NV12, NV21, NV16, NV61) or RGB to
+	  RGB, with DMABUF import and export.
+
+	  Only one driver can have the block: enable this one in kernels
+	  that do not load another driver for the same device tree node.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called a1-ipu.
