@@ -418,6 +418,7 @@ extern const struct hantro_variant stm32mp25_venc_variant;
 
 extern const struct hantro_postproc_ops hantro_g1_postproc_ops;
 extern const struct hantro_postproc_ops hantro_g2_postproc_ops;
+extern const struct hantro_postproc_ops hantro_vc8000d_postproc_ops;
 extern const struct hantro_postproc_ops rockchip_vpu981_postproc_ops;
 
 extern const u32 hantro_vp8_dec_mc_filter[8][6];
@@ -578,5 +579,9 @@ void hantro_vp9_dec_exit(struct hantro_ctx *ctx);
 void hantro_g2_check_idle(struct hantro_dev *vpu);
 void hantro_g2_reset(struct hantro_ctx *ctx);
 irqreturn_t hantro_g2_irq(int irq, void *dev_id);
+
+irqreturn_t hantro_vc8000d_irq(int irq, void *dev_id);
+void hantro_vc8000d_reset(struct hantro_ctx *ctx);
+void hantro_vc8000d_prepare_run(struct hantro_ctx *ctx);
 
 #endif /* HANTRO_HW_H_ */

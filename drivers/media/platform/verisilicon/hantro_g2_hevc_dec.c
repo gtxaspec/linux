@@ -9,7 +9,18 @@
 
 #include "hantro.h"
 #include "hantro_hw.h"
-#include "hantro_g2_regs.h"
+#include "hantro_vc8000d_regs.h"
+
+static void set_num_tiles(struct hantro_dev *vpu, unsigned int cols, unsigned int rows)
+{
+	if (vpu->variant->vc8000d) {
+		hantro_reg_write(vpu, &vc8000d_num_tile_cols, cols);
+		hantro_reg_write(vpu, &vc8000d_num_tile_rows, rows);
+	} else {
+		hantro_reg_write(vpu, &g2_num_tile_rows, rows);
+		hantro_reg_write(vpu, &g2_num_tile_cols, cols);
+	}
+}
 
 static void prepare_tile_info_buffer(struct hantro_ctx *ctx)
 {
@@ -46,8 +57,7 @@ static void prepare_tile_info_buffer(struct hantro_ctx *ctx)
 
 		vpu_debug(1, "Tiles enabled! %dx%d\n", num_tile_cols, num_tile_rows);
 
-		hantro_reg_write(vpu, &g2_num_tile_rows, num_tile_rows);
-		hantro_reg_write(vpu, &g2_num_tile_cols, num_tile_cols);
+		set_num_tiles(vpu, num_tile_cols, num_tile_rows);
 
 		/* write width + height for each tile in pic */
 		if (!uniform_spacing) {
@@ -94,8 +104,7 @@ static void prepare_tile_info_buffer(struct hantro_ctx *ctx)
 			}
 		}
 	} else {
-		hantro_reg_write(vpu, &g2_num_tile_rows, 1);
-		hantro_reg_write(vpu, &g2_num_tile_cols, 1);
+		set_num_tiles(vpu, 1, 1);
 
 		/* There's one tile, with dimensions equal to pic size. */
 		p[0] = pic_width_in_ctbs;
@@ -261,8 +270,13 @@ static void set_params(struct hantro_ctx *ctx)
 		hantro_reg_write(vpu, &g2_bit_depth_pcm_c, 0);
 	}
 
-	hantro_reg_write(vpu, &g2_start_code_e, 1);
-	hantro_reg_write(vpu, &g2_init_qp, pps->init_qp_minus26 + 26);
+	if (vpu->variant->vc8000d) {
+		hantro_reg_write(vpu, &vc8000d_start_code_e, 1);
+		hantro_reg_write(vpu, &vc8000d_init_qp, pps->init_qp_minus26 + 26);
+	} else {
+		hantro_reg_write(vpu, &g2_start_code_e, 1);
+		hantro_reg_write(vpu, &g2_init_qp, pps->init_qp_minus26 + 26);
+	}
 	hantro_reg_write(vpu, &g2_weight_pred_e,
 			 !!(pps->flags & V4L2_HEVC_PPS_FLAG_WEIGHTED_PRED));
 	hantro_reg_write(vpu, &g2_cabac_init_present,
@@ -505,7 +519,10 @@ static int set_ref(struct hantro_ctx *ctx)
 		hantro_write_addr(vpu, G2_REF_COMP_CHROMA_ADDR(i), 0);
 	}
 
-	hantro_reg_write(vpu, &g2_refer_lterm_e, dpb_longterm_e);
+	if (vpu->variant->vc8000d)
+		hantro_reg_write(vpu, &vc8000d_refer_lterm_e, dpb_longterm_e);
+	else
+		hantro_reg_write(vpu, &g2_refer_lterm_e, dpb_longterm_e);
 
 	return 0;
 }
@@ -597,6 +614,9 @@ int hantro_g2_hevc_dec_run(struct hantro_ctx *ctx)
 	if (ret)
 		return ret;
 
+	if (vpu->variant->vc8000d)
+		hantro_vc8000d_prepare_run(ctx);
+
 	/* Configure hardware registers. */
 	set_params(ctx);
 
@@ -613,21 +633,24 @@ int hantro_g2_hevc_dec_run(struct hantro_ctx *ctx)
 	hantro_end_prepare_run(ctx);
 
 	hantro_reg_write(vpu, &g2_mode, HEVC_DEC_MODE);
-	hantro_reg_write(vpu, &g2_clk_gate_e, 1);
 
 	/* Don't disable output */
 	hantro_reg_write(vpu, &g2_out_dis, 0);
 
-	hantro_reg_write(vpu, &g2_ref_compress_bypass, !ctx->hevc_dec.use_compression);
+	if (!vpu->variant->vc8000d) {
+		hantro_reg_write(vpu, &g2_clk_gate_e, 1);
 
-	/* Bus width and max burst */
-	hantro_reg_write(vpu, &g2_buswidth, BUS_WIDTH_128);
-	hantro_reg_write(vpu, &g2_max_burst, 16);
+		hantro_reg_write(vpu, &g2_ref_compress_bypass, !ctx->hevc_dec.use_compression);
 
-	/* Swap */
-	hantro_reg_write(vpu, &g2_strm_swap, 0xf);
-	hantro_reg_write(vpu, &g2_dirmv_swap, 0xf);
-	hantro_reg_write(vpu, &g2_compress_swap, 0xf);
+		/* Bus width and max burst */
+		hantro_reg_write(vpu, &g2_buswidth, BUS_WIDTH_128);
+		hantro_reg_write(vpu, &g2_max_burst, 16);
+
+		/* Swap */
+		hantro_reg_write(vpu, &g2_strm_swap, 0xf);
+		hantro_reg_write(vpu, &g2_dirmv_swap, 0xf);
+		hantro_reg_write(vpu, &g2_compress_swap, 0xf);
+	}
 
 	/* Start decoding! */
 	vdpu_write(vpu, G2_REG_INTERRUPT_DEC_E, G2_REG_INTERRUPT);

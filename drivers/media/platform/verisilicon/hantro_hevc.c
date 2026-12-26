@@ -78,6 +78,12 @@ static int hantro_hevc_validate_sps(struct hantro_ctx *ctx, const struct v4l2_ct
 	    !sps->pic_width_in_luma_samples || !sps->pic_height_in_luma_samples)
 		return -EINVAL;
 
+	/* The VC8000D's post-processor takes a picture of the format's size */
+	if (ctx->dev->variant->vc8000d &&
+	    (sps->pic_width_in_luma_samples != ctx->src_fmt.width ||
+	     sps->pic_height_in_luma_samples != ctx->src_fmt.height))
+		return -EINVAL;
+
 	/* The motion data is for CTBs of 16x16 to 64x64 */
 	if (sps->log2_min_luma_coding_block_size_minus3 > 3 ||
 	    sps->log2_diff_max_min_luma_coding_block_size > 3 ||

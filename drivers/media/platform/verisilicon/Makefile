@@ -14,6 +14,7 @@ hantro-vpu-y += \
 		hantro_g2.o \
 		hantro_g2_hevc_dec.o \
 		hantro_g2_vp9_dec.o \
+		hantro_vc8000d.o \
 		hantro_jpeg.o \
 		hantro_h264.o \
 		hantro_hevc.o \
