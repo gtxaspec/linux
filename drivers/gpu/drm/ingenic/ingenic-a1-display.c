@@ -2,10 +2,10 @@
 /*
  * Ingenic A1 display controller (the "VDE" of the datasheet)
  *
- * One CRTC and one primary plane, the graphics layer of the video display
- * engine, which scans the frame buffer out through the output timing
- * generator to the HDMI transmitter. The video layers, the scaler and the
- * colour tuning stages of the engine are not used.
+ * One CRTC, a primary plane, the graphics layer of the video display engine,
+ * which scans the frame buffer out through the output timing generator to the
+ * HDMI transmitter, and a cursor plane, its mouse layer. The video layers, the
+ * scaler and the colour tuning stages of the engine are not used.
  *
  * Memory bandwidth: the layer is read from DRAM with no compression. A
  * 3840x2160 at 30 Hz XRGB8888 layer needs about 1 GB/s; with a heavy writer
@@ -20,18 +20,23 @@
 
 #include <linux/bits.h>
 #include <linux/clk.h>
+#include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_graph.h>
 #include <linux/platform_device.h>
 #include <linux/pm.h>
+#include <linux/slab.h>
 
 #include <drm/clients/drm_client_setup.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
+#include <drm/drm_atomic_state_helper.h>
+#include <drm/drm_blend.h>
 #include <drm/drm_bridge.h>
 #include <drm/drm_bridge_connector.h>
 #include <drm/drm_connector.h>
@@ -51,6 +56,7 @@
 #include <drm/drm_panel.h>
 #include <drm/drm_plane.h>
 #include <drm/drm_print.h>
+#include <drm/drm_rect.h>
 #include <drm/drm_probe_helper.h>
 #include <drm/drm_vblank.h>
 
@@ -58,14 +64,22 @@
 #define A1_VDE_TOP_VERSION		0x0000
 #define A1_VDE_TOP_SHADOW_SET0		0x0010
 #define A1_VDE_TOP_SHADOW_APPLY		BIT(0)
+/* the mouse layer's registers have a latch of their own */
+#define A1_VDE_TOP_SHADOW_CURSOR	BIT(4)
 #define A1_VDE_TOP_MODULE_EN		0x0040
 #define A1_VDE_TOP_LAYER_EN		0x0044
 #define A1_VDE_TOP_LAYER_G		BIT(8)
+#define A1_VDE_TOP_LAYER_M		BIT(12)
 #define A1_VDE_LAYER_DISPLAY_SIZE(n)	(0x0050 + (n) * 4)
 #define A1_VDE_LAYERS			4	/* V0, V1, G, M */
 #define A1_VDE_TOP_G_FMT		0x0624
 #define A1_VDE_TOP_G_ADDR		0x063c
 #define A1_VDE_TOP_G_STRIDE		0x0640
+#define A1_VDE_TOP_M_FMT		0x05e0
+#define A1_VDE_TOP_M_ADDR		0x05e4
+#define A1_VDE_TOP_M_STRIDE		0x05e8
+#define A1_VDE_TOP_M_POS		0x05ec
+#define A1_VDE_TOP_M_SIZE		0x05f0
 #define A1_VDE_TOP_WRITE_SEL0		0x07d0
 #define A1_VDE_TOP_WRITE_SEL1		0x07d4
 #define A1_VDE_TOP_READ_SEL0		0x07e0
@@ -83,6 +97,14 @@
 #define A1_VDE_G_PARA2			0x202d0
 #define A1_VDE_G_PARA3			0x202d4
 #define A1_VDE_G_PARA4			0x202d8
+
+/* the mouse layer's words, the same as the graphics layer's */
+#define A1_VDE_M_PARA0			0x202c8
+#define A1_VDE_M_PARA1			0x202cc
+#define A1_VDE_M_PARA2			0x202dc
+#define A1_VDE_M_PARA3			0x202e0
+#define A1_VDE_M_PARA4			0x202e4
+#define A1_VDE_PARA3_PIXEL_ALPHA	BIT(16)
 
 /* DSC block: output timing */
 #define A1_VDE_DSC_ENABLE		0x30000
@@ -137,6 +159,32 @@
 #define A1_VDE_G_PARA4_KEY_OFF		0x00ffff00
 #define A1_VDE_G_PARA4_16BPP		BIT(28)
 
+/*
+ * The mouse layer takes the alpha byte inverted (0 is opaque) and no premultiplied
+ * colours, and its address needs 8 bytes of alignment, which clipping at the
+ * left edge breaks for an odd number of pixels. The image is converted once
+ * for each framebuffer into two copies: the second is shifted left by one
+ * pixel, for the odd clips. Clipping at the other edges needs nothing.
+ */
+#define A1_VDE_CURSOR_MAX		256
+#define A1_VDE_CURSOR_ALIGN		8
+
+struct a1_cursor_image {
+	void *vaddr;
+	dma_addr_t paddr;
+	size_t size;
+	unsigned int stride;
+	unsigned int shifted;	/* offset of the second copy */
+};
+
+struct a1_cursor_state {
+	struct drm_plane_state base;
+	/* converted for this state, until the state is applied */
+	struct a1_cursor_image *image;
+};
+
+#define to_a1_cursor_state(s) container_of(s, struct a1_cursor_state, base)
+
 struct a1_display {
 	struct drm_device drm;
 	void __iomem *base;
@@ -144,12 +192,19 @@ struct a1_display {
 	struct clk *work;
 	struct clk *pixel;
 	struct drm_plane plane;
+	struct drm_plane cursor;
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 	unsigned int underflows;
 	/* the flip event waits for the latch of the registers, under the event lock */
 	struct drm_pending_vblank_event *event;
 	unsigned int event_wait;
+	/* the planes change TOP_LAYER_EN and the latch word from commits that overlap */
+	spinlock_t lock;
+	/* the image on the screen or waiting for the latch, and the one before */
+	struct mutex cursor_lock;
+	struct a1_cursor_image *cursor_image;
+	struct a1_cursor_image *cursor_old;
 };
 
 #define to_a1_display(d) container_of(d, struct a1_display, drm)
@@ -166,12 +221,20 @@ static u32 a1_display_read(struct a1_display *a1, u32 reg)
 
 static void a1_display_set_bits(struct a1_display *a1, u32 reg, u32 bits)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&a1->lock, flags);
 	a1_display_write(a1, reg, a1_display_read(a1, reg) | bits);
+	spin_unlock_irqrestore(&a1->lock, flags);
 }
 
 static void a1_display_clear_bits(struct a1_display *a1, u32 reg, u32 bits)
 {
+	unsigned long flags;
+
+	spin_lock_irqsave(&a1->lock, flags);
 	a1_display_write(a1, reg, a1_display_read(a1, reg) & ~bits);
+	spin_unlock_irqrestore(&a1->lock, flags);
 }
 
 /* The registers of the layers apply at the end of the frame after this */
@@ -272,6 +335,312 @@ static const struct drm_plane_funcs a1_display_plane_funcs = {
 	.atomic_create_state	= drm_atomic_helper_plane_create_state,
 	.atomic_duplicate_state	= drm_atomic_helper_plane_duplicate_state,
 	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
+};
+
+static void a1_cursor_image_free(struct a1_display *a1, struct a1_cursor_image *image)
+{
+	if (!image)
+		return;
+
+	dma_free_wc(a1->drm.dev, image->size, image->vaddr, image->paddr);
+	kfree(image);
+}
+
+/* An image that was on the screen is free once the latch of its successor has gone by */
+static void a1_cursor_wait_latch(struct a1_display *a1)
+{
+	u32 val;
+
+	if (readx_poll_timeout(readl, a1->base + A1_VDE_TOP_SHADOW_SET0, val,
+			       !(val & A1_VDE_TOP_SHADOW_CURSOR), 100, 100000))
+		drm_warn(&a1->drm, "The cursor registers do not latch\n");
+}
+
+static void a1_cursor_retire(struct a1_display *a1)
+{
+	if (a1->cursor_old) {
+		a1_cursor_wait_latch(a1);
+		a1_cursor_image_free(a1, a1->cursor_old);
+	}
+	a1->cursor_old = a1->cursor_image;
+	a1->cursor_image = NULL;
+}
+
+/* The layer's alpha byte is inverted, and it takes no premultiplied colours */
+static u32 a1_cursor_pixel(u32 argb, bool premultiplied)
+{
+	u32 a = argb >> 24;
+	u32 r = (argb >> 16) & 0xff;
+	u32 g = (argb >> 8) & 0xff;
+	u32 b = argb & 0xff;
+
+	if (!a)
+		return 0xff000000;
+
+	if (premultiplied && a != 255) {
+		r = min(255U, (r * 255 + a / 2) / a);
+		g = min(255U, (g * 255 + a / 2) / a);
+		b = min(255U, (b * 255 + a / 2) / a);
+	}
+
+	return (255 - a) << 24 | r << 16 | g << 8 | b;
+}
+
+static struct a1_cursor_image *
+a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
+{
+	struct drm_framebuffer *fb = state->fb;
+	bool premultiplied = state->pixel_blend_mode == DRM_MODE_BLEND_PREMULTI;
+	unsigned int w = state->src_w >> 16, h = state->src_h >> 16;
+	unsigned int sx = state->src_x >> 16, sy = state->src_y >> 16;
+	struct iosys_map map[DRM_FORMAT_MAX_PLANES];
+	struct iosys_map data[DRM_FORMAT_MAX_PLANES];
+	struct a1_cursor_image *image;
+	unsigned int x, y;
+	int ret;
+
+	image = kzalloc_obj(*image);
+	if (!image)
+		return ERR_PTR(-ENOMEM);
+
+	image->stride = ALIGN(w * 4, A1_VDE_CURSOR_ALIGN);
+	image->shifted = image->stride * h;
+	image->size = image->shifted * 2;
+	image->vaddr = dma_alloc_wc(a1->drm.dev, image->size, &image->paddr, GFP_KERNEL);
+	if (!image->vaddr) {
+		kfree(image);
+		return ERR_PTR(-ENOMEM);
+	}
+
+	ret = drm_gem_fb_vmap(fb, map, data);
+	if (ret)
+		goto err_free;
+
+	ret = drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE);
+	if (ret)
+		goto err_vunmap;
+
+	for (y = 0; y < h; y++) {
+		const u32 *src = data[0].vaddr + fb->offsets[0] +
+				 (sy + y) * fb->pitches[0] + sx * 4;
+		u32 *dst = image->vaddr + y * image->stride;
+		u32 *shifted = (void *)dst + image->shifted;
+
+		for (x = 0; x < w; x++) {
+			u32 pixel = a1_cursor_pixel(src[x], premultiplied);
+
+			dst[x] = pixel;
+			if (x)
+				shifted[x - 1] = pixel;
+		}
+		shifted[w - 1] = a1_cursor_pixel(0, false);
+	}
+
+	drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
+	drm_gem_fb_vunmap(fb, map);
+
+	return image;
+
+err_vunmap:
+	drm_gem_fb_vunmap(fb, map);
+err_free:
+	a1_cursor_image_free(a1, image);
+
+	return ERR_PTR(ret);
+}
+
+static struct drm_plane_state *a1_cursor_create_state(struct drm_plane *plane)
+{
+	struct a1_cursor_state *state = kzalloc_obj(*state);
+
+	if (!state)
+		return ERR_PTR(-ENOMEM);
+
+	__drm_atomic_helper_plane_state_init(&state->base, plane);
+
+	return &state->base;
+}
+
+static struct drm_plane_state *a1_cursor_duplicate_state(struct drm_plane *plane)
+{
+	struct a1_cursor_state *state;
+
+	state = kzalloc_obj(*state);
+	if (!state)
+		return NULL;
+
+	__drm_atomic_helper_plane_duplicate_state(plane, &state->base);
+
+	return &state->base;
+}
+
+static void a1_cursor_destroy_state(struct drm_plane *plane,
+				    struct drm_plane_state *state)
+{
+	struct a1_cursor_state *cursor_state = to_a1_cursor_state(state);
+
+	a1_cursor_image_free(to_a1_display(plane->dev), cursor_state->image);
+	__drm_atomic_helper_plane_destroy_state(state);
+	kfree(cursor_state);
+}
+
+/*
+ * The image is converted here, where a failure can still be reported: a commit
+ * must not fail after this. A state that keeps the framebuffer of the one
+ * before it keeps its image, unless it comes with damage: a client that draws
+ * into the same buffer again says so with FB_DAMAGE_CLIPS, and the legacy
+ * ioctl makes a new framebuffer for every image.
+ */
+static int a1_cursor_prepare_fb(struct drm_plane *plane,
+				struct drm_plane_state *new_state)
+{
+	struct a1_display *a1 = to_a1_display(plane->dev);
+	struct a1_cursor_image *image;
+	int ret;
+
+	if (!new_state->fb)
+		return 0;
+
+	ret = drm_gem_plane_helper_prepare_fb(plane, new_state);
+	if (ret)
+		return ret;
+
+	if (plane->state->fb == new_state->fb &&
+	    plane->state->pixel_blend_mode == new_state->pixel_blend_mode &&
+	    plane->state->src_x == new_state->src_x &&
+	    plane->state->src_y == new_state->src_y &&
+	    plane->state->src_w == new_state->src_w &&
+	    plane->state->src_h == new_state->src_h &&
+	    !new_state->fb_damage_clips)
+		return 0;
+
+	image = a1_cursor_image_create(a1, new_state);
+	if (IS_ERR(image))
+		return PTR_ERR(image);
+
+	to_a1_cursor_state(new_state)->image = image;
+
+	return 0;
+}
+
+static int a1_cursor_atomic_check(struct drm_plane *plane,
+				  struct drm_atomic_commit *state)
+{
+	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
+	struct drm_crtc_state *crtc_state;
+	int ret;
+
+	if (!new_state->crtc)
+		return 0;
+
+	crtc_state = drm_atomic_get_new_crtc_state(state, new_state->crtc);
+	if (WARN_ON(!crtc_state))
+		return -EINVAL;
+
+	/* a position that is partly or wholly off the screen is fine: it is clipped */
+	ret = drm_atomic_helper_check_plane_state(new_state, crtc_state,
+						  DRM_PLANE_NO_SCALING,
+						  DRM_PLANE_NO_SCALING,
+						  true, true);
+	if (ret || !new_state->fb)
+		return ret;
+
+	if ((new_state->src_x | new_state->src_y | new_state->src_w |
+	     new_state->src_h) & 0xffff)
+		return -EINVAL;
+
+	if (new_state->crtc_w > A1_VDE_CURSOR_MAX ||
+	    new_state->crtc_h > A1_VDE_CURSOR_MAX)
+		return -EINVAL;
+
+	return 0;
+}
+
+static void a1_cursor_hide(struct a1_display *a1)
+{
+	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_M);
+	a1_display_set_bits(a1, A1_VDE_TOP_SHADOW_SET0,
+			    A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_CURSOR);
+}
+
+static void a1_cursor_atomic_update(struct drm_plane *plane,
+				    struct drm_atomic_commit *state)
+{
+	struct a1_display *a1 = to_a1_display(plane->dev);
+	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
+	struct a1_cursor_state *cursor_state = to_a1_cursor_state(new_state);
+	struct a1_cursor_image *image;
+	u32 latch = A1_VDE_TOP_SHADOW_CURSOR;
+	unsigned int cx, cy, shifted = 0;
+
+	mutex_lock(&a1->cursor_lock);
+
+	if (cursor_state->image || !new_state->fb) {
+		a1_cursor_retire(a1);
+		a1->cursor_image = cursor_state->image;
+		cursor_state->image = NULL;
+	}
+
+	image = a1->cursor_image;
+	if (!new_state->fb || !new_state->visible || WARN_ON_ONCE(!image)) {
+		a1_cursor_hide(a1);
+		goto out;
+	}
+
+	/* the part left of the screen or above it is skipped by the address */
+	cx = (new_state->src.x1 >> 16) - (new_state->src_x >> 16);
+	cy = (new_state->src.y1 >> 16) - (new_state->src_y >> 16);
+	if (cx & 1)
+		shifted = image->shifted;
+
+	a1_display_write(a1, A1_VDE_TOP_M_FMT, A1_VDE_FMT_ARGB8888);
+	a1_display_write(a1, A1_VDE_TOP_M_ADDR, image->paddr + shifted +
+			 cy * image->stride + (cx & ~1U) * 4);
+	a1_display_write(a1, A1_VDE_TOP_M_STRIDE, image->stride);
+	a1_display_write(a1, A1_VDE_TOP_M_POS,
+			 new_state->dst.y1 << 16 | new_state->dst.x1);
+	a1_display_write(a1, A1_VDE_TOP_M_SIZE,
+			 drm_rect_height(&new_state->dst) << 16 |
+			 drm_rect_width(&new_state->dst));
+
+	if (!(a1_display_read(a1, A1_VDE_TOP_LAYER_EN) & A1_VDE_TOP_LAYER_M)) {
+		a1_display_set_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_M);
+		latch |= A1_VDE_TOP_SHADOW_APPLY;
+	}
+	a1_display_set_bits(a1, A1_VDE_TOP_SHADOW_SET0, latch);
+
+out:
+	mutex_unlock(&a1->cursor_lock);
+}
+
+static void a1_cursor_atomic_disable(struct drm_plane *plane,
+				     struct drm_atomic_commit *state)
+{
+	struct a1_display *a1 = to_a1_display(plane->dev);
+
+	mutex_lock(&a1->cursor_lock);
+	a1_cursor_hide(a1);
+	mutex_unlock(&a1->cursor_lock);
+}
+
+static const struct drm_plane_helper_funcs a1_cursor_helper_funcs = {
+	.prepare_fb	= a1_cursor_prepare_fb,
+	.atomic_check	= a1_cursor_atomic_check,
+	.atomic_update	= a1_cursor_atomic_update,
+	.atomic_disable	= a1_cursor_atomic_disable,
+};
+
+static const struct drm_plane_funcs a1_cursor_funcs = {
+	.update_plane		= drm_atomic_helper_update_plane,
+	.disable_plane		= drm_atomic_helper_disable_plane,
+	.destroy		= drm_plane_cleanup,
+	.atomic_create_state	= a1_cursor_create_state,
+	.atomic_duplicate_state	= a1_cursor_duplicate_state,
+	.atomic_destroy_state	= a1_cursor_destroy_state,
+};
+
+static const u32 a1_cursor_formats[] = {
+	DRM_FORMAT_ARGB8888,
 };
 
 /* The output timing: every value is a pair of 16 bit numbers */
@@ -403,6 +772,12 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 	a1_display_write(a1, A1_VDE_G_PARA2, A1_VDE_G_PARA2_KEY_OFF);
 	a1_display_write(a1, A1_VDE_G_PARA3, A1_VDE_G_PARA3_KEY_OFF);
 
+	a1_display_write(a1, A1_VDE_M_PARA0, A1_VDE_G_PARA0_KEY_OFF);
+	a1_display_write(a1, A1_VDE_M_PARA1, A1_VDE_G_PARA1_KEY_OFF);
+	a1_display_write(a1, A1_VDE_M_PARA2, A1_VDE_G_PARA2_KEY_OFF);
+	a1_display_write(a1, A1_VDE_M_PARA3, A1_VDE_PARA3_PIXEL_ALPHA);
+	a1_display_write(a1, A1_VDE_M_PARA4, A1_VDE_G_PARA4_KEY_OFF);
+
 	/* a stop of the DMA, from a CRTC disable, ends here */
 	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 0);
 	a1_display_write(a1, A1_VDE_DMA_STOP_MODE, A1_VDE_DMA_STOP_MODE_RESET);
@@ -441,7 +816,8 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 	a1->underflows = 0;
 
 	/* the layer is off while the engine still takes the write: a re-enable starts clean */
-	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_G);
+	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN,
+			      A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M);
 	a1_display_apply(a1);
 	a1_display_clear_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
 	a1_display_clear_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
@@ -456,6 +832,13 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 	if (readl_poll_timeout(a1->base + A1_VDE_DMA_STOP_STATE, val, val == 1,
 			       1000, 100000))
 		drm_warn(crtc->dev, "The DMA does not stop\n");
+
+	mutex_lock(&a1->cursor_lock);
+	a1_cursor_image_free(a1, a1->cursor_image);
+	a1_cursor_image_free(a1, a1->cursor_old);
+	a1->cursor_image = NULL;
+	a1->cursor_old = NULL;
+	mutex_unlock(&a1->cursor_lock);
 
 	/* a mode change keeps the CRTC active: its event goes at the flush */
 	spin_lock_irq(&crtc->dev->event_lock);
@@ -664,12 +1047,19 @@ static int a1_display_probe(struct platform_device *pdev)
 	drm = &a1->drm;
 	platform_set_drvdata(pdev, a1);
 
+	spin_lock_init(&a1->lock);
+	ret = drmm_mutex_init(drm, &a1->cursor_lock);
+	if (ret)
+		return ret;
+
 	ret = drmm_mode_config_init(drm);
 	if (ret)
 		return ret;
 
-	drm->mode_config.min_width = 32;
-	drm->mode_config.min_height = 32;
+	drm->mode_config.min_width = 1;
+	drm->mode_config.min_height = 1;
+	drm->mode_config.cursor_width = A1_VDE_CURSOR_MAX;
+	drm->mode_config.cursor_height = A1_VDE_CURSOR_MAX;
 	drm->mode_config.max_width = 3840;
 	drm->mode_config.max_height = 2160;
 	drm->mode_config.funcs = &a1_display_mode_config_funcs;
@@ -703,8 +1093,24 @@ static int a1_display_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	drm_plane_helper_add(&a1->cursor, &a1_cursor_helper_funcs);
+	ret = drm_universal_plane_init(drm, &a1->cursor, 1, &a1_cursor_funcs,
+				       a1_cursor_formats,
+				       ARRAY_SIZE(a1_cursor_formats), NULL,
+				       DRM_PLANE_TYPE_CURSOR, NULL);
+	if (ret)
+		return ret;
+
+	ret = drm_plane_create_blend_mode_property(&a1->cursor,
+						   BIT(DRM_MODE_BLEND_PREMULTI) |
+						   BIT(DRM_MODE_BLEND_COVERAGE));
+	if (ret)
+		return ret;
+
+	drm_plane_enable_fb_damage_clips(&a1->cursor);
+
 	drm_crtc_helper_add(&a1->crtc, &a1_display_crtc_helper_funcs);
-	ret = drm_crtc_init_with_planes(drm, &a1->crtc, &a1->plane, NULL,
+	ret = drm_crtc_init_with_planes(drm, &a1->crtc, &a1->plane, &a1->cursor,
 					&a1_display_crtc_funcs, NULL);
 	if (ret)
 		return ret;
