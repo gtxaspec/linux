@@ -18,6 +18,27 @@
 			};
 		};
 	};
+
+	hdmi-sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "a1-hdmi";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&hdmi_sound_cpu>;
+		simple-audio-card,frame-master = <&hdmi_sound_cpu>;
+
+		hdmi_sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&aic1>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&hdmi>;
+		};
+	};
+};
+
+/* the ALSA driver instead of the vendor's HDMI audio module */
+&aic1 {
+	compatible = "ingenic,a1-hdmi-i2s";
 };
 
 &pinctrl {
