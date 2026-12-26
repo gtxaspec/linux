@@ -173,6 +173,12 @@
  * pixel, for the odd clips. Clipping at the other edges needs nothing.
  */
 #define A1_VDE_CURSOR_MAX		256
+/*
+ * The size that is advertised, which is what the desktops size their cursors
+ * by: the image is read from uncached memory, 31 ms for 256x256 against 1.7 ms
+ * for 64x64, and an atomic commit converts it again.
+ */
+#define A1_VDE_CURSOR_ADVERTISED	64
 #define A1_VDE_CURSOR_ALIGN		8
 
 struct a1_cursor_image {
@@ -1166,8 +1172,8 @@ static int a1_display_probe(struct platform_device *pdev)
 
 	drm->mode_config.min_width = 1;
 	drm->mode_config.min_height = 1;
-	drm->mode_config.cursor_width = A1_VDE_CURSOR_MAX;
-	drm->mode_config.cursor_height = A1_VDE_CURSOR_MAX;
+	drm->mode_config.cursor_width = A1_VDE_CURSOR_ADVERTISED;
+	drm->mode_config.cursor_height = A1_VDE_CURSOR_ADVERTISED;
 	drm->mode_config.max_width = 3840;
 	drm->mode_config.max_height = 2160;
 	drm->mode_config.funcs = &a1_display_mode_config_funcs;
