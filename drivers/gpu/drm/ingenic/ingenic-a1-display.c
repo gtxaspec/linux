@@ -20,6 +20,7 @@
 
 #include <linux/bits.h>
 #include <linux/clk.h>
+#include <linux/dma-buf.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -402,6 +403,26 @@ static u32 a1_cursor_pixel(u32 argb, bool premultiplied)
 	return (255 - a) << 24 | r << 16 | g << 8 | b;
 }
 
+/*
+ * The DMA helpers map no imported buffer unless every import is mapped, which
+ * an exporter of video buffers may not support: map the cursor's alone.
+ */
+static int a1_cursor_vmap(struct drm_gem_object *obj, struct iosys_map *map)
+{
+	if (drm_gem_is_imported(obj))
+		return dma_buf_vmap_unlocked(obj->dma_buf, map);
+
+	return drm_gem_vmap(obj, map);
+}
+
+static void a1_cursor_vunmap(struct drm_gem_object *obj, struct iosys_map *map)
+{
+	if (drm_gem_is_imported(obj))
+		dma_buf_vunmap_unlocked(obj->dma_buf, map);
+	else
+		drm_gem_vunmap(obj, map);
+}
+
 static struct a1_cursor_image *
 a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 {
@@ -409,8 +430,8 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 	bool premultiplied = state->pixel_blend_mode == DRM_MODE_BLEND_PREMULTI;
 	unsigned int w = state->src_w >> 16, h = state->src_h >> 16;
 	unsigned int sx = state->src_x >> 16, sy = state->src_y >> 16;
-	struct iosys_map map[DRM_FORMAT_MAX_PLANES];
-	struct iosys_map data[DRM_FORMAT_MAX_PLANES];
+	struct drm_gem_object *obj = drm_gem_fb_get_obj(fb, 0);
+	struct iosys_map map;
 	struct a1_cursor_image *image;
 	unsigned int x, y;
 	int ret;
@@ -428,16 +449,21 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 		return ERR_PTR(-ENOMEM);
 	}
 
-	ret = drm_gem_fb_vmap(fb, map, data);
+	ret = a1_cursor_vmap(obj, &map);
 	if (ret)
 		goto err_free;
+
+	if (map.is_iomem) {
+		ret = -EINVAL;
+		goto err_vunmap;
+	}
 
 	ret = drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE);
 	if (ret)
 		goto err_vunmap;
 
 	for (y = 0; y < h; y++) {
-		const u32 *src = data[0].vaddr + fb->offsets[0] +
+		const u32 *src = map.vaddr + fb->offsets[0] +
 				 (sy + y) * fb->pitches[0] + sx * 4;
 		u32 *dst = image->vaddr + y * image->stride;
 		u32 *shifted = (void *)dst + image->shifted;
@@ -453,12 +479,12 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 	}
 
 	drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
-	drm_gem_fb_vunmap(fb, map);
+	a1_cursor_vunmap(obj, &map);
 
 	return image;
 
 err_vunmap:
-	drm_gem_fb_vunmap(fb, map);
+	a1_cursor_vunmap(obj, &map);
 err_free:
 	a1_cursor_image_free(a1, image);
 
@@ -1220,3 +1246,4 @@ module_platform_driver(a1_display_platform_driver);
 
 MODULE_DESCRIPTION("Ingenic A1 display controller DRM driver");
 MODULE_LICENSE("GPL");
+MODULE_IMPORT_NS("DMA_BUF");
