@@ -21,6 +21,7 @@
 #include <linux/bits.h>
 #include <linux/clk.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-fence.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -566,6 +567,13 @@ static int a1_cursor_prepare_fb(struct drm_plane *plane,
 	ret = drm_gem_plane_helper_prepare_fb(plane, new_state);
 	if (ret)
 		return ret;
+
+	/* what draws into the buffer has to be done before the copy is made */
+	if (new_state->fence) {
+		ret = dma_fence_wait(new_state->fence, true);
+		if (ret)
+			return ret;
+	}
 
 	if (cursor_state->image && new_state->state->legacy_cursor_update &&
 	    plane->state->fb == new_state->fb &&
