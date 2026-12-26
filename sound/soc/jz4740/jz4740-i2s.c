@@ -91,6 +91,12 @@ struct i2s_soc_info {
 	/* The rate is set on the dividers, which are the last of the clocks */
 	unsigned int num_cpm_dividers;
 
+	/*
+	 * The AIC provides the clocks of a codec outside: MCLK / bit clock, as
+	 * the I2SDIV field takes it. The others use the internal codec.
+	 */
+	unsigned int bclk_div;
+
 	/* The channel count is an AICCR field and mono capture picks a slot */
 	bool channel_fields;
 	unsigned int mono_capture_slot;
@@ -379,7 +385,7 @@ static int jz4740_i2s_hw_params(struct snd_pcm_substream *substream,
 	}
 
 	regmap_write(i2s->regmap, JZ_REG_AIC_CTRL, ctrl);
-	regmap_field_write(div_field, div - 1);
+	regmap_field_write(div_field, i2s->soc_info->bclk_div ?: div - 1);
 
 	return 0;
 }
@@ -680,6 +686,37 @@ static const struct i2s_soc_info a1_i2s_soc_info = {
 	.tx_maxburst		= 32,
 };
 
+static struct snd_soc_dai_driver a1_hdmi_i2s_dai = {
+	.playback = {
+		.channels_min = 2,
+		.channels_max = 2,
+		.rates = SNDRV_PCM_RATE_CONTINUOUS,
+		.formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE,
+	},
+	.ops = &jz4740_i2s_dai_ops,
+};
+
+static const char * const a1_hdmi_cpm_clk_names[] = {
+	"ce_i2st", "div_i2st",
+};
+
+/* The A1's second AIC: transmit only, its output goes to the HDMI transmitter */
+static const struct i2s_soc_info a1_hdmi_i2s_soc_info = {
+	.dai			= &a1_hdmi_i2s_dai,
+	.field_rx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 24, 27),
+	.field_tx_fifo_thresh	= REG_FIELD(JZ_REG_AIC_CONF, 16, 20),
+	.field_i2sdiv_capture	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 8, 11),
+	.field_i2sdiv_playback	= REG_FIELD(JZ_REG_AIC_CLK_DIV, 0, 3),
+	.cpm_i2s_clocks		= true,
+	.cpm_clk_names		= a1_hdmi_cpm_clk_names,
+	.num_cpm_clks		= ARRAY_SIZE(a1_hdmi_cpm_clk_names),
+	.num_cpm_dividers	= 1,
+	.bclk_div		= 4,
+	.channel_fields		= true,
+	.tx_fifo_thresh		= 16,
+	.tx_maxburst		= 32,
+};
+
 static int jz4740_i2s_suspend(struct snd_soc_component *component)
 {
 	struct jz4740_i2s *i2s = snd_soc_component_get_drvdata(component);
@@ -719,7 +756,12 @@ static int jz4740_i2s_resume(struct snd_soc_component *component)
 static int jz4740_i2s_probe(struct snd_soc_component *component)
 {
 	struct jz4740_i2s *i2s = snd_soc_component_get_drvdata(component);
+	unsigned int conf = JZ_AIC_CONF_OVERFLOW_PLAY_LAST | JZ_AIC_CONF_I2S |
+			    i2s->soc_info->conf_extra;
 	int ret;
+
+	if (!i2s->soc_info->bclk_div)
+		conf |= JZ_AIC_CONF_INTERNAL_CODEC;
 
 	ret = clk_prepare_enable(i2s->clk_aic);
 	if (ret)
@@ -727,10 +769,7 @@ static int jz4740_i2s_probe(struct snd_soc_component *component)
 
 	regmap_write(i2s->regmap, JZ_REG_AIC_CONF, JZ_AIC_CONF_RESET);
 
-	regmap_write(i2s->regmap, JZ_REG_AIC_CONF,
-		     JZ_AIC_CONF_OVERFLOW_PLAY_LAST |
-		     JZ_AIC_CONF_I2S | JZ_AIC_CONF_INTERNAL_CODEC |
-		     i2s->soc_info->conf_extra);
+	regmap_write(i2s->regmap, JZ_REG_AIC_CONF, conf);
 
 	regmap_field_write(i2s->field_rx_fifo_thresh,
 			   i2s->soc_info->rx_fifo_thresh ?: 7);
@@ -757,6 +796,7 @@ static const struct snd_soc_component_driver jz4740_i2s_component = {
 };
 
 static const struct of_device_id jz4740_of_matches[] = {
+	{ .compatible = "ingenic,a1-hdmi-i2s", .data = &a1_hdmi_i2s_soc_info },
 	{ .compatible = "ingenic,a1-i2s", .data = &a1_i2s_soc_info },
 	{ .compatible = "ingenic,jz4740-i2s", .data = &jz4740_i2s_soc_info },
 	{ .compatible = "ingenic,jz4760-i2s", .data = &jz4760_i2s_soc_info },
