@@ -127,6 +127,8 @@
 #define A1_VDE_ZOOM_VRAM		0x20030
 #define A1_VDE_ZOOM_HRAM		0x20034
 #define A1_VDE_ZOOM_RAM_RESET		BIT(31)
+/* the sharpening of the video layer runs while this holds a picture size */
+#define A1_VDE_PEAKING_SIZE		0x20090
 #define A1_VDE_MIXER_ZOOM		BIT(8)
 /* 1.0 in both directions, 2.14 fixed point */
 #define A1_VDE_ZOOM_RATIO_NONE		0x40004000
@@ -1383,6 +1385,7 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 	a1_display_write(a1, A1_VDE_ZOOM_SIZE, mode->vdisplay << 16 | mode->hdisplay);
 	a1_display_write(a1, A1_VDE_ZOOM_RATIO, A1_VDE_ZOOM_RATIO_NONE);
 	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, 0);
+	a1_display_write(a1, A1_VDE_PEAKING_SIZE, 0);
 	/* latched with the planes, by the flush of this commit */
 	a1->latch |= A1_VDE_TOP_SHADOW_APPLY;
 
