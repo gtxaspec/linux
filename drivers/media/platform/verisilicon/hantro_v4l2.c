@@ -652,13 +652,19 @@ static int hantro_set_fmt_cap(struct hantro_ctx *ctx,
 static int
 vidioc_s_fmt_out_mplane(struct file *file, void *priv, struct v4l2_format *f)
 {
-	return hantro_set_fmt_out(file_to_ctx(file), &f->fmt.pix_mp, HANTRO_AUTO_POSTPROC);
+	struct hantro_ctx *ctx = file_to_ctx(file);
+
+	guard(mutex)(&ctx->dev->fmt_lock);
+	return hantro_set_fmt_out(ctx, &f->fmt.pix_mp, HANTRO_AUTO_POSTPROC);
 }
 
 static int
 vidioc_s_fmt_cap_mplane(struct file *file, void *priv, struct v4l2_format *f)
 {
-	return hantro_set_fmt_cap(file_to_ctx(file), &f->fmt.pix_mp);
+	struct hantro_ctx *ctx = file_to_ctx(file);
+
+	guard(mutex)(&ctx->dev->fmt_lock);
+	return hantro_set_fmt_cap(ctx, &f->fmt.pix_mp);
 }
 
 static int vidioc_g_selection(struct file *file, void *priv,

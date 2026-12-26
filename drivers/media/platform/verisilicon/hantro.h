@@ -189,6 +189,7 @@ hantro_vdev_to_func(struct video_device *vdev)
  * @dec_base:		Mapped address of VPU decoder register for convenience.
  * @ctrl_base:		Mapped address of VPU control block.
  * @vpu_mutex:		Mutex to synchronize V4L2 calls.
+ * @fmt_lock:		Keeps the formats while a job is set up.
  * @irqlock:		Spinlock to synchronize access to data structures
  *			shared with interrupt handlers.
  * @variant:		Hardware variant-specific parameters.
@@ -210,6 +211,7 @@ struct hantro_dev {
 	void __iomem *ctrl_base;
 
 	struct mutex vpu_mutex;	/* video_device lock */
+	struct mutex fmt_lock;	/* formats against the setup of a job */
 	spinlock_t irqlock;
 	const struct hantro_variant *variant;
 	struct delayed_work watchdog_work;

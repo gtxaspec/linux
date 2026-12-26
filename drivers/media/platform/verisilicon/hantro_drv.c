@@ -134,12 +134,6 @@ void hantro_watchdog(struct work_struct *work)
 
 void hantro_start_prepare_run(struct hantro_ctx *ctx)
 {
-	struct vb2_v4l2_buffer *src_buf;
-
-	src_buf = hantro_get_src_buf(ctx);
-	v4l2_ctrl_request_setup(src_buf->vb2_buf.req_obj.req,
-				&ctx->ctrl_handler);
-
 	if (!ctx->is_encoder && !ctx->dev->variant->late_postproc) {
 		if (hantro_needs_postproc(ctx, ctx->vpu_dst_fmt))
 			hantro_postproc_enable(ctx);
@@ -187,7 +181,17 @@ static void device_run(void *priv)
 
 	v4l2_m2m_buf_copy_metadata(src, dst);
 
-	ret = ctx->codec_ops->run(ctx);
+	/* S_FMT is allowed while streaming, but not between here and the start */
+	mutex_lock(&vpu->fmt_lock);
+	/* The controls can change the format as well */
+	ret = v4l2_ctrl_request_setup(src->vb2_buf.req_obj.req, &ctx->ctrl_handler);
+	/* The format can have changed after the buffer was queued */
+	if (!ret && !ctx->is_encoder &&
+	    vb2_plane_size(&dst->vb2_buf, 0) < ctx->dst_fmt.plane_fmt[0].sizeimage)
+		ret = -EINVAL;
+	if (!ret)
+		ret = ctx->codec_ops->run(ctx);
+	mutex_unlock(&vpu->fmt_lock);
 	if (ret) {
 		v4l2_ctrl_request_complete(src->vb2_buf.req_obj.req, &ctx->ctrl_handler);
 		hantro_job_finish(ctx, VB2_BUF_STATE_ERROR);
@@ -1090,6 +1094,7 @@ static int hantro_probe(struct platform_device *pdev)
 	vpu->dev = &pdev->dev;
 	vpu->pdev = pdev;
 	mutex_init(&vpu->vpu_mutex);
+	mutex_init(&vpu->fmt_lock);
 	spin_lock_init(&vpu->irqlock);
 
 	match = of_match_node(of_hantro_match, pdev->dev.of_node);
