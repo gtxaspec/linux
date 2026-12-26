@@ -741,13 +741,17 @@
 		interrupt-parent = <&intc>;
 		interrupts = <46>;
 
-		/* the vendor stack names the mux and the divider apart; here they are one clock */
-		clocks = <&cgu A1_CLK_IPU>, <&cgu A1_CLK_IPU>,
-			 <&cgu A1_CLK_IPU_GATE>, <&cgu A1_CLK_SCLKA>,
+		/* the clock controller has the mux and the divider as one clock */
+		clocks = <&cgu A1_CLK_IPU>, <&cgu A1_CLK_IPU_GATE>,
+			 <&cgu A1_CLK_IPU>, <&cgu A1_CLK_SCLKA>,
 			 <&cgu A1_CLK_MPLL>, <&cgu A1_CLK_VPLL>,
 			 <&cgu A1_CLK_EPLL>;
-		clock-names = "mux_ipu", "div_ipu", "gate_ipu", "sclka",
+		clock-names = "div_ipu", "gate_ipu", "mux_ipu", "sclka",
 			      "mpll", "vpll", "epll";
+
+		assigned-clocks = <&cgu A1_CLK_IPU>;
+		assigned-clock-parents = <&cgu A1_CLK_VPLL>;
+		assigned-clock-rates = <600000000>;
 
 		status = "disabled";
 	};
