@@ -11,7 +11,8 @@ maintainers:
 
 description:
   The A1's RTC is a free running seconds counter. It has no register to set
-  the time or an alarm, so the driver keeps the offset to the wall time itself.
+  the time or an alarm, nor one to keep the offset to the wall time in, so
+  that offset has to be stored outside of the RTC.
 
 allOf:
   - $ref: rtc.yaml#
