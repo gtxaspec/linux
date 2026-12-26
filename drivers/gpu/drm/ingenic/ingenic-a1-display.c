@@ -21,7 +21,6 @@
 #include <linux/bits.h>
 #include <linux/clk.h>
 #include <linux/dma-buf.h>
-#include <linux/dma-fence.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -184,12 +183,15 @@ struct a1_cursor_image {
 	size_t size;
 	unsigned int stride;
 	unsigned int shifted;	/* offset of the second copy */
+	bool filled;
 };
 
 struct a1_cursor_state {
 	struct drm_plane_state base;
 	/* the converted fb: shared by the states that keep the same picture */
 	struct a1_cursor_image *image;
+	/* the fb for the CPU, from begin_fb_access to end_fb_access */
+	struct iosys_map map;
 };
 
 #define to_a1_cursor_state(s) container_of(s, struct a1_cursor_state, base)
@@ -445,17 +447,10 @@ static void a1_cursor_vunmap(struct drm_gem_object *obj, struct iosys_map *map)
 }
 
 static struct a1_cursor_image *
-a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
+a1_cursor_image_create(struct a1_display *a1, const struct drm_plane_state *state)
 {
-	struct drm_framebuffer *fb = state->fb;
-	bool premultiplied = state->pixel_blend_mode == DRM_MODE_BLEND_PREMULTI;
 	unsigned int w = state->src_w >> 16, h = state->src_h >> 16;
-	unsigned int sx = state->src_x >> 16, sy = state->src_y >> 16;
-	struct drm_gem_object *obj = drm_gem_fb_get_obj(fb, 0);
-	struct iosys_map map;
 	struct a1_cursor_image *image;
-	unsigned int x, y;
-	int ret;
 
 	image = kzalloc_obj(*image);
 	if (!image)
@@ -472,21 +467,27 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 		return ERR_PTR(-ENOMEM);
 	}
 
-	ret = a1_cursor_vmap(obj, &map);
-	if (ret)
-		goto err_free;
+	return image;
+}
 
-	if (map.is_iomem) {
-		ret = -EINVAL;
-		goto err_vunmap;
-	}
+/* Runs in the commit, after the fences of the framebuffer have signalled */
+static int a1_cursor_image_fill(struct a1_cursor_image *image,
+				const struct drm_plane_state *state,
+				const struct iosys_map *map)
+{
+	struct drm_framebuffer *fb = state->fb;
+	bool premultiplied = state->pixel_blend_mode == DRM_MODE_BLEND_PREMULTI;
+	unsigned int w = state->src_w >> 16, h = state->src_h >> 16;
+	unsigned int sx = state->src_x >> 16, sy = state->src_y >> 16;
+	unsigned int x, y;
+	int ret;
 
 	ret = drm_gem_fb_begin_cpu_access(fb, DMA_FROM_DEVICE);
 	if (ret)
-		goto err_vunmap;
+		return ret;
 
 	for (y = 0; y < h; y++) {
-		const u32 *src = map.vaddr + fb->offsets[0] +
+		const u32 *src = map->vaddr + fb->offsets[0] +
 				 (sy + y) * fb->pitches[0] + sx * 4;
 		u32 *dst = image->vaddr + y * image->stride;
 		u32 *shifted = (void *)dst + image->shifted;
@@ -502,16 +503,9 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 	}
 
 	drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
-	a1_cursor_vunmap(obj, &map);
+	image->filled = true;
 
-	return image;
-
-err_vunmap:
-	a1_cursor_vunmap(obj, &map);
-err_free:
-	a1_cursor_image_put(image);
-
-	return ERR_PTR(ret);
+	return 0;
 }
 
 static struct drm_plane_state *a1_cursor_create_state(struct drm_plane *plane)
@@ -551,8 +545,10 @@ static void a1_cursor_destroy_state(struct drm_plane *plane,
 }
 
 /*
- * The image is converted here, where a failure can still be reported: a commit
- * must not fail after this. Only a move by the legacy ioctl keeps the image of
+ * The memory of the image and the mapping of the framebuffer are made before
+ * the commit, where a failure can still be reported. The copy is made in the
+ * commit, after it has waited for the fences: a wait here would block a
+ * non-blocking commit, with the locks held. Only a move by the legacy ioctl keeps the image of
  * the state before it, as that ioctl makes a new framebuffer for every image:
  * an atomic commit without damage clips is a full update of the plane, and a
  * client may have drawn into the same framebuffer.
@@ -572,13 +568,6 @@ static int a1_cursor_prepare_fb(struct drm_plane *plane,
 	if (ret)
 		return ret;
 
-	/* what draws into the buffer has to be done before the copy is made */
-	if (new_state->fence) {
-		ret = dma_fence_wait(new_state->fence, true);
-		if (ret)
-			return ret;
-	}
-
 	if (cursor_state->image && new_state->state->legacy_cursor_update &&
 	    plane->state->fb == new_state->fb &&
 	    plane->state->pixel_blend_mode == new_state->pixel_blend_mode &&
@@ -596,6 +585,42 @@ static int a1_cursor_prepare_fb(struct drm_plane *plane,
 	cursor_state->image = image;
 
 	return 0;
+}
+
+static int a1_cursor_begin_fb_access(struct drm_plane *plane,
+				     struct drm_plane_state *new_state)
+{
+	struct a1_cursor_state *cursor_state = to_a1_cursor_state(new_state);
+	struct drm_gem_object *obj;
+	int ret;
+
+	if (!new_state->fb || !cursor_state->image || cursor_state->image->filled)
+		return 0;
+
+	obj = drm_gem_fb_get_obj(new_state->fb, 0);
+	ret = a1_cursor_vmap(obj, &cursor_state->map);
+	if (ret)
+		return ret;
+
+	if (cursor_state->map.is_iomem) {
+		a1_cursor_vunmap(obj, &cursor_state->map);
+		iosys_map_clear(&cursor_state->map);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
+static void a1_cursor_end_fb_access(struct drm_plane *plane,
+				    struct drm_plane_state *new_state)
+{
+	struct a1_cursor_state *cursor_state = to_a1_cursor_state(new_state);
+
+	if (iosys_map_is_null(&cursor_state->map))
+		return;
+
+	a1_cursor_vunmap(drm_gem_fb_get_obj(new_state->fb, 0), &cursor_state->map);
+	iosys_map_clear(&cursor_state->map);
 }
 
 static int a1_cursor_atomic_check(struct drm_plane *plane,
@@ -661,6 +686,13 @@ static void a1_cursor_atomic_update(struct drm_plane *plane,
 		goto out;
 	}
 
+	if (!image->filled &&
+	    (WARN_ON_ONCE(iosys_map_is_null(&cursor_state->map)) ||
+	     a1_cursor_image_fill(image, new_state, &cursor_state->map))) {
+		a1_cursor_hide(a1);
+		goto out;
+	}
+
 	/* the part left of the screen or above it is skipped by the address */
 	cx = (new_state->src.x1 >> 16) - (new_state->src_x >> 16);
 	cy = (new_state->src.y1 >> 16) - (new_state->src_y >> 16);
@@ -699,6 +731,8 @@ static void a1_cursor_atomic_disable(struct drm_plane *plane,
 
 static const struct drm_plane_helper_funcs a1_cursor_helper_funcs = {
 	.prepare_fb	= a1_cursor_prepare_fb,
+	.begin_fb_access = a1_cursor_begin_fb_access,
+	.end_fb_access	= a1_cursor_end_fb_access,
 	.atomic_check	= a1_cursor_atomic_check,
 	.atomic_update	= a1_cursor_atomic_update,
 	.atomic_disable	= a1_cursor_atomic_disable,
