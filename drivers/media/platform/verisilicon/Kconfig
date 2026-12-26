@@ -4,7 +4,7 @@ comment "Verisilicon media platform drivers"
 
 config VIDEO_HANTRO
 	tristate "Hantro VPU driver"
-	depends on ARCH_MXC || ARCH_ROCKCHIP || ARCH_AT91 || ARCH_SUNXI || ARCH_STM32 || COMPILE_TEST
+	depends on ARCH_MXC || ARCH_ROCKCHIP || ARCH_AT91 || ARCH_SUNXI || ARCH_STM32 || MACH_INGENIC || COMPILE_TEST
 	depends on V4L_MEM2MEM_DRIVERS
 	depends on VIDEO_DEV
 	select MEDIA_CONTROLLER
@@ -16,7 +16,7 @@ config VIDEO_HANTRO
 	select V4L2_VP9
 	help
 	  Support for the Hantro IP based Video Processing Units present on
-	  Rockchip, NXP i.MX8M and STM32MP25 SoCs, which accelerate video
+	  Rockchip, NXP i.MX8M, STM32MP25 and Ingenic A1 SoCs, which accelerate video
 	  and image encoding and decoding.
 	  To compile this driver as a module, choose M here: the module
 	  will be called hantro-vpu.
@@ -60,6 +60,19 @@ config VIDEO_HANTRO_SUNXI
 	default y
 	help
 	  Enable support for H6 SoC.
+
+config VIDEO_HANTRO_INGENIC
+	bool "Hantro VC8000D Ingenic A1 support"
+	depends on VIDEO_HANTRO
+	depends on MACH_INGENIC || COMPILE_TEST
+	depends on PM
+	default y
+	help
+	  Enable support for the video decoder of the Ingenic A1.
+
+	  The SoC's JPEG block disturbs the decoder's registers when it runs
+	  while the decoder's clock is on, until the SoC is reset. Do not use
+	  a driver for that block together with this one.
 
 config VIDEO_HANTRO_STM32MP25
 	bool "Hantro STM32MP25 support"

@@ -79,6 +79,7 @@ struct hantro_irq {
  * @late_postproc:		postproc must be set up at the end of the job
  * @vc8000d:			core is a VC8000D: some registers are not where the G2
  *				has them
+ * @clk_off_when_idle:		the clock must not stay on between jobs
  * @shared_devices:		an array of device ids that cannot run concurrently
  */
 struct hantro_variant {
@@ -105,6 +106,7 @@ struct hantro_variant {
 	unsigned int legacy_regs : 1;
 	unsigned int late_postproc : 1;
 	unsigned int vc8000d : 1;
+	unsigned int clk_off_when_idle : 1;
 	const struct of_device_id *shared_devices;
 };
 
