@@ -5,8 +5,8 @@
  * Copyright (C) 2026 Alfonso Gamboa <gtxent@gmail.com>
  *
  * The RTC is a free running 32-bit seconds counter: nothing sets it and it
- * has no alarm. The wall time is the counter plus an offset the driver keeps,
- * which a reboot loses.
+ * has no alarm. The SoC has no place for an offset that outlives a power cut
+ * either, so this returns the bare counter and userspace keeps the offset.
  */
 
 #include <linux/clk.h>
@@ -15,7 +15,6 @@
 #include <linux/io.h>
 #include <linux/mod_devicetable.h>
 #include <linux/module.h>
-#include <linux/mutex.h>
 #include <linux/platform_device.h>
 #include <linux/rtc.h>
 
@@ -26,9 +25,6 @@
 struct a1_rtc {
 	struct rtc_device *rtc;
 	void __iomem *base;
-	struct mutex lock;	/* the offset and the counter it belongs to */
-	time64_t base_time;
-	u32 base_count;
 };
 
 static u32 a1_rtc_count(struct a1_rtc *a1)
@@ -48,32 +44,13 @@ static u32 a1_rtc_count(struct a1_rtc *a1)
 
 static int a1_rtc_read_time(struct device *dev, struct rtc_time *tm)
 {
-	struct a1_rtc *a1 = dev_get_drvdata(dev);
-	u32 count = a1_rtc_count(a1);
-
-	mutex_lock(&a1->lock);
-	rtc_time64_to_tm(a1->base_time + (u32)(count - a1->base_count), tm);
-	mutex_unlock(&a1->lock);
-
-	return 0;
-}
-
-static int a1_rtc_set_time(struct device *dev, struct rtc_time *tm)
-{
-	struct a1_rtc *a1 = dev_get_drvdata(dev);
-	u32 count = a1_rtc_count(a1);
-
-	mutex_lock(&a1->lock);
-	a1->base_time = rtc_tm_to_time64(tm);
-	a1->base_count = count;
-	mutex_unlock(&a1->lock);
+	rtc_time64_to_tm(a1_rtc_count(dev_get_drvdata(dev)), tm);
 
 	return 0;
 }
 
 static const struct rtc_class_ops a1_rtc_ops = {
 	.read_time = a1_rtc_read_time,
-	.set_time = a1_rtc_set_time,
 };
 
 static int a1_rtc_probe(struct platform_device *pdev)
@@ -82,7 +59,6 @@ static int a1_rtc_probe(struct platform_device *pdev)
 	struct a1_rtc *a1;
 	struct clk *clk;
 	u32 info;
-	int ret;
 
 	a1 = devm_kzalloc(dev, sizeof(*a1), GFP_KERNEL);
 	if (!a1)
@@ -105,8 +81,6 @@ static int a1_rtc_probe(struct platform_device *pdev)
 	if (readl(a1->base + A1_RTC_CLKCNTINFO) == info)
 		return dev_err_probe(dev, -ENODEV, "the RTC counter does not run\n");
 
-	mutex_init(&a1->lock);
-	a1->base_count = a1_rtc_count(a1);
 	platform_set_drvdata(pdev, a1);
 
 	a1->rtc = devm_rtc_allocate_device(dev);
@@ -114,14 +88,9 @@ static int a1_rtc_probe(struct platform_device *pdev)
 		return PTR_ERR(a1->rtc);
 
 	a1->rtc->ops = &a1_rtc_ops;
-	a1->rtc->range_min = RTC_TIMESTAMP_BEGIN_2000;
-	a1->rtc->range_max = RTC_TIMESTAMP_END_2099;
+	a1->rtc->range_max = U32_MAX;
 
-	ret = devm_rtc_register_device(a1->rtc);
-	if (ret)
-		return ret;
-
-	return 0;
+	return devm_rtc_register_device(a1->rtc);
 }
 
 static const struct of_device_id a1_rtc_of_match[] = {

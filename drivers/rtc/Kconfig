@@ -1824,8 +1824,8 @@ config RTC_DRV_INGENIC_A1
 	depends on OF && COMMON_CLK
 	help
 	  If you say yes here you get support for the seconds counter of the
-	  Ingenic A1 SoC as an RTC. The counter cannot be set: the wall time is
-	  kept as an offset in memory.
+	  Ingenic A1 SoC as an RTC. The counter cannot be set: userspace has
+	  to keep the offset to the wall time.
 
 	  This driver can also be built as a module. If so, the module
 	  will be called rtc-ingenic-a1.
