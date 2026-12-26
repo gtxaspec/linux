@@ -145,6 +145,7 @@ struct hantro_hevc_dec_ctrls {
  * @tile_bsd:		Tile BSD control buffer
  * @scaling_lists:	Scaling lists buffer
  * @ctrls:		V4L2 controls attached to a run
+ * @decode_params:	The decode parameters of a run
  * @sps:		The SPS of a run, checked
  * @pps:		The PPS of a run, checked
  * @use_compression:	use reference buffer compression
@@ -156,6 +157,7 @@ struct hantro_hevc_dec_hw_ctx {
 	struct hantro_aux_buf tile_bsd;
 	struct hantro_aux_buf scaling_lists;
 	struct hantro_hevc_dec_ctrls ctrls;
+	struct v4l2_ctrl_hevc_decode_params decode_params;
 	struct v4l2_ctrl_hevc_sps sps;
 	struct v4l2_ctrl_hevc_pps pps;
 	bool use_compression;

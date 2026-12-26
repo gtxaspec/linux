@@ -142,23 +142,25 @@ int hantro_hevc_dec_prepare_run(struct hantro_ctx *ctx)
 {
 	struct hantro_hevc_dec_hw_ctx *hevc_ctx = &ctx->hevc_dec;
 	struct hantro_hevc_dec_ctrls *ctrls = &hevc_ctx->ctrls;
+	const struct v4l2_ctrl_hevc_decode_params *params;
 	const struct v4l2_ctrl_hevc_sps *sps;
 	const struct v4l2_ctrl_hevc_pps *pps;
 	int ret;
 
 	hantro_start_prepare_run(ctx);
 
-	ctrls->decode_params =
-		hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_DECODE_PARAMS);
-	if (WARN_ON(!ctrls->decode_params))
+	/* Userspace can change the current values at any time: check and use a copy */
+	params = hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_DECODE_PARAMS);
+	if (WARN_ON(!params))
 		return -EINVAL;
+	hevc_ctx->decode_params = *params;
+	ctrls->decode_params = &hevc_ctx->decode_params;
 
 	ctrls->scaling =
 		hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_SCALING_MATRIX);
 	if (WARN_ON(!ctrls->scaling))
 		return -EINVAL;
 
-	/* Userspace can change the current values at any time: check and use a copy */
 	sps = hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_SPS);
 	if (WARN_ON(!sps))
 		return -EINVAL;

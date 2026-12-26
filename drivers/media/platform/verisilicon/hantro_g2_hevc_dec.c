@@ -289,7 +289,9 @@ static void set_params(struct hantro_ctx *ctx)
 static u32 get_dpb_index(const struct v4l2_ctrl_hevc_decode_params *decode_params,
 			 const u32 index)
 {
-	if (index > decode_params->num_active_dpb_entries)
+	/* The current picture is behind the references, in the last place at most */
+	if (index > decode_params->num_active_dpb_entries ||
+	    index >= V4L2_HEVC_DPB_ENTRIES_NUM_MAX)
 		return 0;
 
 	return index;
