@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/ingenic,a1-ipu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 IPU 2D engine
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The IPU of the A1 reads frames from memory, scales, crops, flips and
+  converts them to another pixel format, blends them and writes the result
+  back to memory. It runs descriptors of register writes that are placed in
+  memory and takes one interrupt at the end of a chain of them.
+
+properties:
+  compatible:
+    const: ingenic,a1-ipu
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    minItems: 2
+    items:
+      - description: Divider of the unit's clock; its rate is the rate of the block
+      - description: Gate of the unit's clock
+      - description: Mux of the unit's clock
+      - description: Input of the mux, system clock A
+      - description: Input of the mux, MPLL
+      - description: Input of the mux, VPLL
+      - description: Input of the mux, EPLL
+
+  clock-names:
+    minItems: 2
+    items:
+      - const: div_ipu
+      - const: gate_ipu
+      - const: mux_ipu
+      - const: sclka
+      - const: mpll
+      - const: vpll
+      - const: epll
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    ipu@13080000 {
+        compatible = "ingenic,a1-ipu";
+        reg = <0x13080000 0x10000>;
+        interrupt-parent = <&intc>;
+        interrupts = <46>;
+        clocks = <&cgu A1_CLK_IPU>, <&cgu A1_CLK_IPU_GATE>,
+                 <&cgu A1_CLK_IPU>, <&cgu A1_CLK_SCLKA>,
+                 <&cgu A1_CLK_MPLL>, <&cgu A1_CLK_VPLL>,
+                 <&cgu A1_CLK_EPLL>;
+        clock-names = "div_ipu", "gate_ipu", "mux_ipu", "sclka",
+                      "mpll", "vpll", "epll";
+    };
