@@ -848,6 +848,8 @@
 		phys = <&hdmi_phy>;
 		phy-names = "hdmi";
 
+		#sound-dai-cells = <0>;
+
 		status = "disabled";
 
 		ports {
@@ -960,6 +962,8 @@
 
 		dmas = <&pdma 0x04 0xffffffff>;
 		dma-names = "tx";
+
+		#sound-dai-cells = <0>;
 
 		status = "disabled";
 	};
