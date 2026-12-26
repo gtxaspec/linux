@@ -138,8 +138,12 @@
 /* the output ran dry */
 #define A1_VDE_INTP1_UNDERFLOW		BIT(0)
 
-/* intervals to wait for the latch before the event goes out anyway */
-#define A1_VDE_LATCH_WAIT		2
+/*
+ * Intervals to wait for the latch before the event goes out anyway: the old
+ * buffers are freed then, on the screen or not, so this is for an engine that
+ * has stalled, not for one that misses a few latches under memory load.
+ */
+#define A1_VDE_LATCH_WAIT		60
 
 #define A1_VDE_PITCH_ALIGN		8
 #define A1_VDE_MAX_CLOCK		297000
