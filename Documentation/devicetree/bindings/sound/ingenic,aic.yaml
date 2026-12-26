@@ -15,6 +15,45 @@ allOf:
       properties:
         compatible:
           contains:
+            const: ingenic,a1-hdmi-i2s
+    then:
+      properties:
+        clocks:
+          items:
+            - description: AIC gate clock
+            - description: Divider of the transmit I2S clock
+            - description: Enable of the transmit I2S clock
+        clock-names:
+          items:
+            - const: gate_aic
+            - const: div_i2st
+            - const: ce_i2st
+        dmas:
+          items:
+            - description: DMA controller phandle and request line for I2S TX
+        dma-names:
+          items:
+            - const: tx
+        ingenic,mono-capture-slot: false
+    else:
+      properties:
+        dmas:
+          minItems: 2
+          items:
+            - description: DMA controller phandle and request line for I2S RX
+            - description: DMA controller phandle and request line for I2S TX
+            - description: DMA controller phandle and request line for the
+                playback loop-back FIFO
+        dma-names:
+          minItems: 2
+          items:
+            - const: rx
+            - const: tx
+            - const: aec
+  - if:
+      properties:
+        compatible:
+          contains:
             enum:
               - ingenic,a1-i2s
               - ingenic,t23-i2s
@@ -100,6 +139,8 @@ properties:
   compatible:
     oneOf:
       - enum:
+          # the A1's second AIC, transmit only, which feeds its HDMI output
+          - ingenic,a1-hdmi-i2s
           - ingenic,a1-i2s
           - ingenic,jz4740-i2s
           - ingenic,jz4760-i2s
@@ -145,19 +186,12 @@ properties:
     maxItems: 5
 
   dmas:
-    minItems: 2
-    items:
-      - description: DMA controller phandle and request line for I2S RX
-      - description: DMA controller phandle and request line for I2S TX
-      - description: DMA controller phandle and request line for the
-          playback loop-back FIFO
+    minItems: 1
+    maxItems: 3
 
   dma-names:
-    minItems: 2
-    items:
-      - const: rx
-      - const: tx
-      - const: aec
+    minItems: 1
+    maxItems: 3
 
 unevaluatedProperties: false
 
@@ -274,6 +308,25 @@ examples:
 
       dmas = <&pdma 0x07 0xffffffff>, <&pdma 0x06 0xffffffff>;
       dma-names = "rx", "tx";
+    };
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+    audio-controller@10021000 {
+      compatible = "ingenic,a1-hdmi-i2s";
+      reg = <0x10021000 0x100>;
+
+      #sound-dai-cells = <0>;
+
+      interrupt-parent = <&intc>;
+      interrupts = <0>;
+
+      clocks = <&cgu A1_CLK_AIC1>,
+               <&cgu A1_CLK_DIV_I2S1T>,
+               <&cgu A1_CLK_CE_I2S1T>;
+      clock-names = "gate_aic", "div_i2st", "ce_i2st";
+
+      dmas = <&pdma 0x04 0xffffffff>;
+      dma-names = "tx";
     };
   - |
     #include <dt-bindings/clock/ingenic,t40-cgu.h>
