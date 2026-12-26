@@ -7,7 +7,7 @@
  * HDMI transmitter, a cursor plane, its mouse layer, and an overlay plane, the
  * first window of its video layer V0. The video layer lies below the graphics
  * layer, so it shows where the primary plane is transparent (ARGB1555, or no
- * primary plane at all) and is not scaled. The second video layer and the
+ * primary plane at all). It is scaled up, not down. The second video layer and the
  * colour tuning stages of the engine are not used.
  *
  * Memory bandwidth: the layer is read from DRAM with no compression. A
@@ -119,6 +119,13 @@
 #define A1_VDE_ZOOM_SIZE		0x20014
 #define A1_VDE_ZOOM_RATIO		0x20018
 #define A1_VDE_ZOOM_FLAGS		0x2001c
+#define A1_VDE_ZOOM_H			BIT(12)
+#define A1_VDE_ZOOM_V			BIT(8)
+#define A1_VDE_ZOOM_CG			0x20028
+#define A1_VDE_ZOOM_VRAM		0x20030
+#define A1_VDE_ZOOM_HRAM		0x20034
+#define A1_VDE_ZOOM_RAM_RESET		BIT(31)
+#define A1_VDE_MIXER_ZOOM		BIT(8)
 /* 1.0 in both directions, 2.14 fixed point */
 #define A1_VDE_ZOOM_RATIO_NONE		0x40004000
 /* YUV to RGB: 7 words, the matrix, the offset and the clip */
@@ -189,6 +196,15 @@
 #define A1_VDE_V0_FMT_NV12		0x20
 #define A1_VDE_V0_FMT_NV21		0x24
 #define A1_VDE_V0_FMT_QUEUE		(64 << 16)
+/*
+ * Scaling up, per axis, by 1 to 8: a zoom by 16 made the layer stall, the
+ * crop of its canvas was 120x68 of a 1920x1080 screen
+ */
+#define A1_VDE_V0_MAX_ZOOM		8
+/* the smallest canvas that was zoomed without a stall */
+#define A1_VDE_V0_MIN_CANVAS_W		240
+#define A1_VDE_V0_MIN_CANVAS_H		134
+
 /* the video layer's windows start at multiples of 8 bytes, and are 16 lines high */
 #define A1_VDE_V0_ALIGN			8
 #define A1_VDE_V0_LINES			16
@@ -273,6 +289,8 @@ struct a1_display {
 	/* the two words the planes share, as written: they read back the latched value */
 	u32 layer_en;
 	u32 mixer_en;
+	/* the screen, for the layer's crop and zoom while nothing is zoomed */
+	u32 screen_w, screen_h;
 	/* the image on the screen or waiting for the latch, and the one before */
 	struct mutex cursor_lock;
 	struct a1_cursor_image *cursor_image;
@@ -310,8 +328,9 @@ static void a1_display_clear_bits(struct a1_display *a1, u32 reg, u32 bits)
 }
 
 /*
- * TOP_LAYER_EN reads back what the engine uses, which is not what the last
- * write was until the latch: the planes change bits of it from a copy.
+ * TOP_LAYER_EN and MIXER_ENABLE read back what the engine uses, which is not
+ * what the last write was until the latch: the planes change bits of them
+ * from a copy.
  */
 static void a1_display_layers(struct a1_display *a1, u32 mask, u32 val)
 {
@@ -323,7 +342,6 @@ static void a1_display_layers(struct a1_display *a1, u32 mask, u32 val)
 	spin_unlock_irqrestore(&a1->lock, flags);
 }
 
-/* MIXER_ENABLE is latched the same way */
 static void a1_display_mixer(struct a1_display *a1, u32 mask, u32 val)
 {
 	unsigned long flags;
@@ -490,16 +508,179 @@ static void a1_video_set_csc(struct a1_display *a1, const struct drm_plane_state
 	a1_display_write(a1, A1_VDE_CSC + 24, 0xff00ff00);
 }
 
+/*
+ * Taps of the zoom filter, a Lanczos kernel of 2 lobes: 257 positions from
+ * 0 to 1/2 of a pixel in steps of 1/512 (the hardware mirrors the rest), for
+ * the pixels at -1, 0, +1 and +2, in 13 bit numbers that sum to 2048.
+ */
+static const s16 a1_video_zoom_taps[257][4] = {
+	{ 0, 2048, 0, 0 }, { -3, 2048, 3, 0 }, { -5, 2048, 5, 0 },
+	{ -8, 2048, 8, 0 }, { -10, 2048, 10, 0 }, { -12, 2047, 13, 0 },
+	{ -15, 2047, 16, 0 }, { -17, 2047, 18, 0 }, { -20, 2047, 21, 0 },
+	{ -22, 2046, 24, 0 }, { -24, 2046, 26, 0 }, { -27, 2046, 29, 0 },
+	{ -29, 2045, 32, 0 }, { -31, 2044, 35, 0 }, { -34, 2044, 38, 0 },
+	{ -36, 2044, 40, 0 }, { -38, 2044, 43, -1 }, { -40, 2043, 46, -1 },
+	{ -43, 2043, 49, -1 }, { -45, 2042, 52, -1 }, { -47, 2041, 55, -1 },
+	{ -49, 2040, 58, -1 }, { -51, 2039, 61, -1 }, { -53, 2038, 64, -1 },
+	{ -55, 2037, 67, -1 }, { -57, 2036, 70, -1 }, { -59, 2035, 73, -1 },
+	{ -62, 2035, 76, -1 }, { -64, 2035, 79, -2 }, { -65, 2033, 82, -2 },
+	{ -67, 2032, 85, -2 }, { -69, 2031, 88, -2 }, { -71, 2029, 92, -2 },
+	{ -73, 2028, 95, -2 }, { -75, 2027, 98, -2 }, { -77, 2027, 101, -3 },
+	{ -79, 2026, 104, -3 }, { -81, 2024, 108, -3 }, { -82, 2022, 111, -3 },
+	{ -84, 2021, 114, -3 }, { -86, 2019, 118, -3 }, { -88, 2019, 121, -4 },
+	{ -89, 2017, 124, -4 }, { -91, 2015, 128, -4 }, { -93, 2014, 131, -4 },
+	{ -95, 2013, 134, -4 }, { -96, 2010, 138, -4 }, { -98, 2010, 141, -5 },
+	{ -99, 2007, 145, -5 }, { -101, 2006, 148, -5 }, { -103, 2004, 152, -5 },
+	{ -104, 2003, 155, -6 }, { -106, 2001, 159, -6 }, { -107, 1999, 162, -6 },
+	{ -109, 1997, 166, -6 }, { -110, 1994, 170, -6 }, { -112, 1994, 173, -7 },
+	{ -113, 1991, 177, -7 }, { -115, 1989, 181, -7 }, { -116, 1987, 184, -7 },
+	{ -117, 1985, 188, -8 }, { -119, 1983, 192, -8 }, { -120, 1981, 195, -8 },
+	{ -121, 1979, 199, -9 }, { -123, 1977, 203, -9 }, { -124, 1974, 207, -9 },
+	{ -125, 1972, 210, -9 }, { -127, 1971, 214, -10 }, { -128, 1968, 218, -10 },
+	{ -129, 1965, 222, -10 }, { -130, 1963, 226, -11 }, { -131, 1960, 230, -11 },
+	{ -133, 1958, 234, -11 }, { -134, 1957, 237, -12 }, { -135, 1954, 241, -12 },
+	{ -136, 1951, 245, -12 }, { -137, 1949, 249, -13 }, { -138, 1946, 253, -13 },
+	{ -139, 1943, 257, -13 }, { -140, 1941, 261, -14 }, { -141, 1938, 265, -14 },
+	{ -142, 1935, 269, -14 }, { -143, 1933, 273, -15 }, { -144, 1929, 278, -15 },
+	{ -145, 1926, 282, -15 }, { -146, 1924, 286, -16 }, { -147, 1921, 290, -16 },
+	{ -148, 1919, 294, -17 }, { -149, 1916, 298, -17 }, { -150, 1913, 302, -17 },
+	{ -151, 1910, 307, -18 }, { -151, 1906, 311, -18 }, { -152, 1904, 315, -19 },
+	{ -153, 1901, 319, -19 }, { -154, 1897, 324, -19 }, { -155, 1895, 328, -20 },
+	{ -155, 1891, 332, -20 }, { -156, 1889, 336, -21 }, { -157, 1885, 341, -21 },
+	{ -158, 1883, 345, -22 }, { -158, 1879, 349, -22 }, { -159, 1875, 354, -22 },
+	{ -160, 1873, 358, -23 }, { -160, 1868, 363, -23 }, { -161, 1866, 367, -24 },
+	{ -162, 1863, 371, -24 }, { -162, 1859, 376, -25 }, { -163, 1856, 380, -25 },
+	{ -163, 1852, 385, -26 }, { -164, 1849, 389, -26 }, { -164, 1845, 394, -27 },
+	{ -165, 1842, 398, -27 }, { -166, 1839, 403, -28 }, { -166, 1835, 407, -28 },
+	{ -167, 1832, 412, -29 }, { -167, 1827, 417, -29 }, { -167, 1824, 421, -30 },
+	{ -168, 1820, 426, -30 }, { -168, 1817, 430, -31 }, { -169, 1813, 435, -31 },
+	{ -169, 1809, 440, -32 }, { -169, 1805, 444, -32 }, { -170, 1802, 449, -33 },
+	{ -170, 1798, 454, -34 }, { -171, 1795, 458, -34 }, { -171, 1791, 463, -35 },
+	{ -171, 1786, 468, -35 }, { -172, 1784, 472, -36 }, { -172, 1779, 477, -36 },
+	{ -172, 1775, 482, -37 }, { -172, 1770, 487, -37 }, { -173, 1767, 492, -38 },
+	{ -173, 1764, 496, -39 }, { -173, 1759, 501, -39 }, { -173, 1755, 506, -40 },
+	{ -173, 1750, 511, -40 }, { -174, 1747, 516, -41 }, { -174, 1744, 520, -42 },
+	{ -174, 1739, 525, -42 }, { -174, 1735, 530, -43 }, { -174, 1730, 535, -43 },
+	{ -174, 1726, 540, -44 }, { -174, 1722, 545, -45 }, { -175, 1718, 550, -45 },
+	{ -175, 1714, 555, -46 }, { -175, 1710, 560, -47 }, { -175, 1705, 565, -47 },
+	{ -175, 1701, 570, -48 }, { -175, 1696, 575, -48 }, { -175, 1692, 580, -49 },
+	{ -175, 1688, 585, -50 }, { -175, 1683, 590, -50 }, { -175, 1679, 595, -51 },
+	{ -175, 1675, 600, -52 }, { -175, 1670, 605, -52 }, { -175, 1666, 610, -53 },
+	{ -175, 1662, 615, -54 }, { -175, 1657, 620, -54 }, { -174, 1652, 625, -55 },
+	{ -174, 1648, 630, -56 }, { -174, 1643, 635, -56 }, { -174, 1639, 640, -57 },
+	{ -174, 1635, 645, -58 }, { -174, 1629, 651, -58 }, { -174, 1625, 656, -59 },
+	{ -174, 1621, 661, -60 }, { -173, 1615, 666, -60 }, { -173, 1611, 671, -61 },
+	{ -173, 1607, 676, -62 }, { -173, 1602, 682, -63 }, { -173, 1597, 687, -63 },
+	{ -172, 1592, 692, -64 }, { -172, 1588, 697, -65 }, { -172, 1583, 702, -65 },
+	{ -172, 1578, 708, -66 }, { -172, 1574, 713, -67 }, { -171, 1569, 718, -68 },
+	{ -171, 1564, 723, -68 }, { -171, 1559, 729, -69 }, { -170, 1554, 734, -70 },
+	{ -170, 1549, 739, -70 }, { -170, 1545, 744, -71 }, { -170, 1540, 750, -72 },
+	{ -169, 1535, 755, -73 }, { -169, 1530, 760, -73 }, { -169, 1525, 766, -74 },
+	{ -168, 1520, 771, -75 }, { -168, 1516, 776, -76 }, { -167, 1509, 782, -76 },
+	{ -167, 1505, 787, -77 }, { -167, 1501, 792, -78 }, { -166, 1495, 798, -79 },
+	{ -166, 1490, 803, -79 }, { -165, 1485, 808, -80 }, { -165, 1480, 814, -81 },
+	{ -165, 1476, 819, -82 }, { -164, 1470, 824, -82 }, { -164, 1465, 830, -83 },
+	{ -163, 1460, 835, -84 }, { -163, 1455, 841, -85 }, { -162, 1449, 846, -85 },
+	{ -162, 1445, 851, -86 }, { -162, 1440, 857, -87 }, { -161, 1435, 862, -88 },
+	{ -161, 1429, 868, -88 }, { -160, 1424, 873, -89 }, { -160, 1420, 878, -90 },
+	{ -159, 1414, 884, -91 }, { -159, 1410, 889, -92 }, { -158, 1403, 895, -92 },
+	{ -157, 1398, 900, -93 }, { -157, 1393, 906, -94 }, { -156, 1388, 911, -95 },
+	{ -156, 1383, 916, -95 }, { -155, 1377, 922, -96 }, { -155, 1373, 927, -97 },
+	{ -154, 1367, 933, -98 }, { -154, 1362, 938, -98 }, { -153, 1356, 944, -99 },
+	{ -152, 1351, 949, -100 }, { -152, 1346, 955, -101 }, { -151, 1341, 960, -102 },
+	{ -151, 1335, 966, -102 }, { -150, 1330, 971, -103 }, { -150, 1325, 977, -104 },
+	{ -149, 1320, 982, -105 }, { -148, 1313, 988, -105 }, { -148, 1309, 993, -106 },
+	{ -147, 1304, 998, -107 }, { -146, 1298, 1004, -108 }, { -146, 1293, 1009, -108 },
+	{ -145, 1287, 1015, -109 }, { -145, 1283, 1020, -110 }, { -144, 1277, 1026, -111 },
+	{ -143, 1272, 1031, -112 }, { -143, 1266, 1037, -112 }, { -142, 1261, 1042, -113 },
+	{ -141, 1255, 1048, -114 }, { -141, 1251, 1053, -115 }, { -140, 1244, 1059, -115 },
+	{ -139, 1239, 1064, -116 }, { -139, 1234, 1070, -117 }, { -138, 1229, 1075, -118 },
+	{ -137, 1222, 1081, -118 }, { -137, 1218, 1086, -119 }, { -136, 1212, 1092, -120 },
+	{ -135, 1207, 1097, -121 }, { -134, 1200, 1103, -121 }, { -134, 1196, 1108, -122 },
+	{ -133, 1190, 1114, -123 }, { -132, 1185, 1119, -124 }, { -132, 1179, 1125, -124 },
+	{ -131, 1174, 1130, -125 }, { -130, 1168, 1136, -126 }, { -129, 1163, 1141, -127 },
+	{ -129, 1157, 1147, -127 }, { -128, 1152, 1152, -128 },
+};
+
+static void a1_video_zoom_load(struct a1_display *a1)
+{
+	unsigned int i;
+
+	a1_display_write(a1, A1_VDE_ZOOM_CG, 0);
+	a1_display_set_bits(a1, A1_VDE_ZOOM_VRAM, A1_VDE_ZOOM_RAM_RESET);
+	a1_display_set_bits(a1, A1_VDE_ZOOM_HRAM, A1_VDE_ZOOM_RAM_RESET);
+	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, A1_VDE_ZOOM_H | A1_VDE_ZOOM_V);
+
+	for (i = 0; i < ARRAY_SIZE(a1_video_zoom_taps); i++) {
+		const s16 *t = a1_video_zoom_taps[i];
+		u32 lo = (t[0] & GENMASK(12, 0)) | (t[1] & GENMASK(12, 0)) << 16;
+		u32 hi = (t[2] & GENMASK(12, 0)) | (t[3] & GENMASK(12, 0)) << 16;
+
+		a1_display_write(a1, A1_VDE_ZOOM_VRAM, lo);
+		a1_display_write(a1, A1_VDE_ZOOM_VRAM, hi);
+		a1_display_write(a1, A1_VDE_ZOOM_HRAM, lo);
+		a1_display_write(a1, A1_VDE_ZOOM_HRAM, hi);
+	}
+
+	a1_display_write(a1, A1_VDE_ZOOM_CG, 1);
+}
+
 static const u32 a1_video_formats[] = {
 	DRM_FORMAT_NV12,
 	DRM_FORMAT_NV21,
 };
+
+struct a1_video_geometry {
+	u32 sw, sh, crop_w, crop_h, win_x, win_y, end_x, end_y;
+	bool zoom;
+};
+
+/*
+ * The zoom works on the layer as a whole: a crop of the layer's canvas is
+ * zoomed to the size of the screen, so the window is placed in the canvas,
+ * which has the size of the crop, and the crop is the screen divided by the
+ * zoom, rounded down to an even number (the zoom comes out a little larger
+ * than asked for, 8.06 at the most, and the area ends cut the rest). The
+ * engine stalls for good outside of what was tried: the check looks at the
+ * numbers that the update writes.
+ */
+static int a1_video_geometry(const struct drm_plane_state *state,
+			     const struct drm_display_mode *mode,
+			     struct a1_video_geometry *g)
+{
+	const struct drm_rect *dst = &state->dst;
+	u32 hd = mode->hdisplay, vd = mode->vdisplay;
+	u32 dw = drm_rect_width(dst), dh = drm_rect_height(dst);
+
+	/* an even width, for the chroma: the framebuffer's is even as well */
+	g->sw = ALIGN(DIV_ROUND_UP(drm_rect_width(&state->src), 1 << 16), 2);
+	g->sh = DIV_ROUND_UP(drm_rect_height(&state->src), 1 << 16);
+	if (g->sw > dw || g->sh > dh)
+		return -EINVAL;
+
+	g->crop_w = g->sw == dw ? hd : (hd * g->sw / dw) & ~1;
+	g->crop_h = g->sh == dh ? vd : (vd * g->sh / dh) & ~1;
+	g->win_x = g->sw == dw ? dst->x1 : (dst->x1 * g->crop_w / hd) & ~1;
+	g->win_y = g->sh == dh ? dst->y1 : (dst->y1 * g->crop_h / vd) & ~1;
+	g->end_x = g->win_x + (g->sw == dw ? g->sw :
+			       min(g->sw, DIV_ROUND_UP(dw * g->crop_w, hd)));
+	g->end_y = g->win_y + (g->sh == dh ? g->sh :
+			       min(g->sh, DIV_ROUND_UP(dh * g->crop_h, vd)));
+	g->zoom = g->crop_w < hd || g->crop_h < vd;
+
+	if (g->zoom && (g->crop_w < A1_VDE_V0_MIN_CANVAS_W ||
+			g->crop_h < A1_VDE_V0_MIN_CANVAS_H))
+		return -EINVAL;
+
+	return 0;
+}
 
 static int a1_video_atomic_check(struct drm_plane *plane,
 				 struct drm_atomic_commit *state)
 {
 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
 	struct drm_framebuffer *fb = new_state->fb;
+	struct a1_video_geometry geometry;
 	struct drm_crtc_state *crtc_state;
 	int ret;
 
@@ -510,9 +691,9 @@ static int a1_video_atomic_check(struct drm_plane *plane,
 	if (WARN_ON(!crtc_state))
 		return -EINVAL;
 
-	/* no scaler is used; the part of the window off the screen is clipped */
+	/* up by 8 at most and not down; the part of the window off the screen is clipped */
 	ret = drm_atomic_helper_check_plane_state(new_state, crtc_state,
-						  DRM_PLANE_NO_SCALING,
+						  DRM_PLANE_NO_SCALING / A1_VDE_V0_MAX_ZOOM,
 						  DRM_PLANE_NO_SCALING,
 						  true, true);
 	if (ret || !new_state->visible)
@@ -524,8 +705,7 @@ static int a1_video_atomic_check(struct drm_plane *plane,
 	 * stepped by the pitch: a clip at the left or top edge or a crop moves
 	 * the start of the buffer.
 	 */
-	if ((new_state->src.x1 | new_state->src.y1 | new_state->src.x2 |
-	     new_state->src.y2) & 0xffff)
+	if ((new_state->src.x1 | new_state->src.y1) & 0xffff)
 		return -EINVAL;
 
 	if ((new_state->src.x1 >> 16) % A1_VDE_V0_ALIGN ||
@@ -536,7 +716,7 @@ static int a1_video_atomic_check(struct drm_plane *plane,
 	    fb->offsets[0] % A1_VDE_V0_ALIGN || fb->offsets[1] % A1_VDE_V0_ALIGN)
 		return -EINVAL;
 
-	return 0;
+	return a1_video_geometry(new_state, &crtc_state->adjusted_mode, &geometry);
 }
 
 /* drm_fb_dma_get_gem_addr() starts at src_x and src_y, not at the clipped source */
@@ -556,8 +736,16 @@ static dma_addr_t a1_display_addr(struct drm_framebuffer *fb,
 
 static void a1_video_hide(struct a1_display *a1)
 {
+	u32 screen = a1->screen_h << 16 | a1->screen_w;
+
 	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0, 0);
-	a1_display_mixer(a1, A1_VDE_MIXER_V0, 0);
+	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM, 0);
+	/* the output underflows on every frame with the layer's size left at a crop */
+	a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(0), screen);
+	a1_display_write(a1, A1_VDE_CROP_SIZE, screen);
+	a1_display_write(a1, A1_VDE_ZOOM_SIZE, screen);
+	a1_display_write(a1, A1_VDE_ZOOM_RATIO, A1_VDE_ZOOM_RATIO_NONE);
+	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, 0);
 	a1->latch |= A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_V0_WIN;
 }
 
@@ -567,14 +755,19 @@ static void a1_video_atomic_update(struct drm_plane *plane,
 	struct a1_display *a1 = to_a1_display(plane->dev);
 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
 	struct drm_framebuffer *fb = new_state->fb;
-	const struct drm_rect *dst = &new_state->dst;
+	const struct drm_display_mode *mode =
+		&drm_atomic_get_new_crtc_state(state, new_state->crtc)->adjusted_mode;
 	u32 format = fb->format->format == DRM_FORMAT_NV21 ?
 		     A1_VDE_V0_FMT_NV21 : A1_VDE_V0_FMT_NV12;
+	struct a1_video_geometry g;
 
 	if (!new_state->visible) {
 		a1_video_hide(a1);
 		return;
 	}
+
+	/* the check has refused what does not fit */
+	a1_video_geometry(new_state, mode, &g);
 
 	a1_video_set_csc(a1, new_state);
 
@@ -585,15 +778,25 @@ static void a1_video_atomic_update(struct drm_plane *plane,
 	a1_display_write(a1, A1_VDE_TOP_V0_WIN_UV_ADDR,
 			 a1_display_addr(fb, new_state, 1));
 	a1_display_write(a1, A1_VDE_TOP_V0_WIN_UV_STRIDE, fb->pitches[1]);
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_START, dst->y1 << 16 | dst->x1);
+	a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(0), g.crop_h << 16 | g.crop_w);
+	a1_display_write(a1, A1_VDE_CROP_SIZE, g.crop_h << 16 | g.crop_w);
+	a1_display_write(a1, A1_VDE_CROP_START, 0);
+	a1_display_write(a1, A1_VDE_ZOOM_SIZE, mode->vdisplay << 16 | mode->hdisplay);
+	a1_display_write(a1, A1_VDE_ZOOM_RATIO,
+			 ((g.crop_w << 14) / mode->hdisplay) << 16 |
+			 ((g.crop_h << 14) / mode->vdisplay));
+	a1_display_write(a1, A1_VDE_ZOOM_FLAGS,
+			 (g.crop_w < mode->hdisplay ? A1_VDE_ZOOM_H : 0) |
+			 (g.crop_h < mode->vdisplay ? A1_VDE_ZOOM_V : 0));
+	a1_display_write(a1, A1_VDE_TOP_V0_WIN_START, g.win_y << 16 | g.win_x);
 	/* the area ends are what shows: the window may be higher than the plane */
 	a1_display_write(a1, A1_VDE_TOP_V0_WIN_SIZE,
-			 ALIGN(drm_rect_height(dst), A1_VDE_V0_LINES) << 16 |
-			 drm_rect_width(dst));
-	a1_display_write(a1, A1_VDE_TOP_V0_AREA_X, dst->x2 << 16);
-	a1_display_write(a1, A1_VDE_TOP_V0_AREA_Y, dst->y2 << 16);
+			 ALIGN(g.sh, A1_VDE_V0_LINES) << 16 | g.sw);
+	a1_display_write(a1, A1_VDE_TOP_V0_AREA_X, g.end_x << 16);
+	a1_display_write(a1, A1_VDE_TOP_V0_AREA_Y, g.end_y << 16);
 
-	a1_display_mixer(a1, A1_VDE_MIXER_V0, A1_VDE_MIXER_V0);
+	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM,
+			 A1_VDE_MIXER_V0 | (g.zoom ? A1_VDE_MIXER_ZOOM : 0));
 	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0, A1_VDE_TOP_LAYER_V0);
 	a1->latch |= A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_V0_WIN;
 }
@@ -1123,6 +1326,8 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 
 	a1->layer_en = a1_display_read(a1, A1_VDE_TOP_LAYER_EN);
 	a1->mixer_en = a1_display_read(a1, A1_VDE_MIXER_ENABLE);
+	a1->screen_w = mode->hdisplay;
+	a1->screen_h = mode->vdisplay;
 
 	a1_display_set_timing(a1, mode);
 
@@ -1136,13 +1341,6 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 	a1_display_write(a1, A1_VDE_G_PARA3, A1_VDE_G_PARA3_KEY_OFF);
 
 	a1_display_write(a1, A1_VDE_ALPHA_VALUE, A1_VDE_ALPHA_VALUE_BIT);
-
-	/* the video layer is shown unscaled and uncropped: its crop and zoom are the screen */
-	a1_display_write(a1, A1_VDE_CROP_SIZE, mode->vdisplay << 16 | mode->hdisplay);
-	a1_display_write(a1, A1_VDE_CROP_START, 0);
-	a1_display_write(a1, A1_VDE_ZOOM_SIZE, mode->vdisplay << 16 | mode->hdisplay);
-	a1_display_write(a1, A1_VDE_ZOOM_RATIO, A1_VDE_ZOOM_RATIO_NONE);
-	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, 0);
 
 	a1_display_write(a1, A1_VDE_M_PARA0, A1_VDE_G_PARA0_KEY_OFF);
 	a1_display_write(a1, A1_VDE_M_PARA1, A1_VDE_G_PARA1_KEY_OFF);
@@ -1161,6 +1359,18 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 
 	a1_display_set_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
 	a1_display_set_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
+
+	/*
+	 * The zoom's tables take the writes only with the engine on. Until a
+	 * plane says otherwise the layer is not zoomed: its crop and zoom are
+	 * the screen.
+	 */
+	a1_video_zoom_load(a1);
+	a1_display_write(a1, A1_VDE_CROP_SIZE, mode->vdisplay << 16 | mode->hdisplay);
+	a1_display_write(a1, A1_VDE_CROP_START, 0);
+	a1_display_write(a1, A1_VDE_ZOOM_SIZE, mode->vdisplay << 16 | mode->hdisplay);
+	a1_display_write(a1, A1_VDE_ZOOM_RATIO, A1_VDE_ZOOM_RATIO_NONE);
+	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, 0);
 	/* latched with the planes, by the flush of this commit */
 	a1->latch |= A1_VDE_TOP_SHADOW_APPLY;
 
@@ -1190,7 +1400,7 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 
 	/* the layer is off while the engine still takes the write: a re-enable starts clean */
 	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0 | A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M, 0);
-	a1_display_mixer(a1, A1_VDE_MIXER_V0, 0);
+	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM, 0);
 	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY);
 	a1_display_clear_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
 	a1_display_clear_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
