@@ -25,6 +25,7 @@
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
+#include <linux/kref.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
@@ -171,6 +172,8 @@
 #define A1_VDE_CURSOR_ALIGN		8
 
 struct a1_cursor_image {
+	struct kref kref;
+	struct device *dev;
 	void *vaddr;
 	dma_addr_t paddr;
 	size_t size;
@@ -180,7 +183,7 @@ struct a1_cursor_image {
 
 struct a1_cursor_state {
 	struct drm_plane_state base;
-	/* converted for this state, until the state is applied */
+	/* the converted fb: shared by the states that keep the same picture */
 	struct a1_cursor_image *image;
 };
 
@@ -354,13 +357,26 @@ static const struct drm_plane_funcs a1_display_plane_funcs = {
 	.atomic_destroy_state	= drm_atomic_helper_plane_destroy_state,
 };
 
-static void a1_cursor_image_free(struct a1_display *a1, struct a1_cursor_image *image)
+static void a1_cursor_image_release(struct kref *kref)
 {
-	if (!image)
-		return;
+	struct a1_cursor_image *image = container_of(kref, struct a1_cursor_image, kref);
 
-	dma_free_wc(a1->drm.dev, image->size, image->vaddr, image->paddr);
+	dma_free_wc(image->dev, image->size, image->vaddr, image->paddr);
 	kfree(image);
+}
+
+static struct a1_cursor_image *a1_cursor_image_get(struct a1_cursor_image *image)
+{
+	if (image)
+		kref_get(&image->kref);
+
+	return image;
+}
+
+static void a1_cursor_image_put(struct a1_cursor_image *image)
+{
+	if (image)
+		kref_put(&image->kref, a1_cursor_image_release);
 }
 
 /* An image that was on the screen is free once the latch of its successor has gone by */
@@ -377,7 +393,7 @@ static void a1_cursor_retire(struct a1_display *a1)
 {
 	if (a1->cursor_old) {
 		a1_cursor_wait_latch(a1);
-		a1_cursor_image_free(a1, a1->cursor_old);
+		a1_cursor_image_put(a1->cursor_old);
 	}
 	a1->cursor_old = a1->cursor_image;
 	a1->cursor_image = NULL;
@@ -440,6 +456,8 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 	if (!image)
 		return ERR_PTR(-ENOMEM);
 
+	kref_init(&image->kref);
+	image->dev = a1->drm.dev;
 	image->stride = ALIGN(w * 4, A1_VDE_CURSOR_ALIGN);
 	image->shifted = image->stride * h;
 	image->size = image->shifted * 2;
@@ -486,7 +504,7 @@ a1_cursor_image_create(struct a1_display *a1, struct drm_plane_state *state)
 err_vunmap:
 	a1_cursor_vunmap(obj, &map);
 err_free:
-	a1_cursor_image_free(a1, image);
+	a1_cursor_image_put(image);
 
 	return ERR_PTR(ret);
 }
@@ -512,6 +530,7 @@ static struct drm_plane_state *a1_cursor_duplicate_state(struct drm_plane *plane
 		return NULL;
 
 	__drm_atomic_helper_plane_duplicate_state(plane, &state->base);
+	state->image = a1_cursor_image_get(to_a1_cursor_state(plane->state)->image);
 
 	return &state->base;
 }
@@ -521,22 +540,23 @@ static void a1_cursor_destroy_state(struct drm_plane *plane,
 {
 	struct a1_cursor_state *cursor_state = to_a1_cursor_state(state);
 
-	a1_cursor_image_free(to_a1_display(plane->dev), cursor_state->image);
+	a1_cursor_image_put(cursor_state->image);
 	__drm_atomic_helper_plane_destroy_state(state);
 	kfree(cursor_state);
 }
 
 /*
  * The image is converted here, where a failure can still be reported: a commit
- * must not fail after this. A state that keeps the framebuffer of the one
- * before it keeps its image, unless it comes with damage: a client that draws
- * into the same buffer again says so with FB_DAMAGE_CLIPS, and the legacy
- * ioctl makes a new framebuffer for every image.
+ * must not fail after this. Only a move by the legacy ioctl keeps the image of
+ * the state before it, as that ioctl makes a new framebuffer for every image:
+ * an atomic commit without damage clips is a full update of the plane, and a
+ * client may have drawn into the same framebuffer.
  */
 static int a1_cursor_prepare_fb(struct drm_plane *plane,
 				struct drm_plane_state *new_state)
 {
 	struct a1_display *a1 = to_a1_display(plane->dev);
+	struct a1_cursor_state *cursor_state = to_a1_cursor_state(new_state);
 	struct a1_cursor_image *image;
 	int ret;
 
@@ -547,20 +567,21 @@ static int a1_cursor_prepare_fb(struct drm_plane *plane,
 	if (ret)
 		return ret;
 
-	if (plane->state->fb == new_state->fb &&
+	if (cursor_state->image && new_state->state->legacy_cursor_update &&
+	    plane->state->fb == new_state->fb &&
 	    plane->state->pixel_blend_mode == new_state->pixel_blend_mode &&
 	    plane->state->src_x == new_state->src_x &&
 	    plane->state->src_y == new_state->src_y &&
 	    plane->state->src_w == new_state->src_w &&
-	    plane->state->src_h == new_state->src_h &&
-	    !new_state->fb_damage_clips)
+	    plane->state->src_h == new_state->src_h)
 		return 0;
 
 	image = a1_cursor_image_create(a1, new_state);
 	if (IS_ERR(image))
 		return PTR_ERR(image);
 
-	to_a1_cursor_state(new_state)->image = image;
+	a1_cursor_image_put(cursor_state->image);
+	cursor_state->image = image;
 
 	return 0;
 }
@@ -617,10 +638,9 @@ static void a1_cursor_atomic_update(struct drm_plane *plane,
 
 	mutex_lock(&a1->cursor_lock);
 
-	if (cursor_state->image || !new_state->fb) {
+	if (cursor_state->image != a1->cursor_image) {
 		a1_cursor_retire(a1);
-		a1->cursor_image = cursor_state->image;
-		cursor_state->image = NULL;
+		a1->cursor_image = a1_cursor_image_get(cursor_state->image);
 	}
 
 	image = a1->cursor_image;
@@ -876,8 +896,8 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 		drm_warn(crtc->dev, "The DMA does not stop\n");
 
 	mutex_lock(&a1->cursor_lock);
-	a1_cursor_image_free(a1, a1->cursor_image);
-	a1_cursor_image_free(a1, a1->cursor_old);
+	a1_cursor_image_put(a1->cursor_image);
+	a1_cursor_image_put(a1->cursor_old);
 	a1->cursor_image = NULL;
 	a1->cursor_old = NULL;
 	mutex_unlock(&a1->cursor_lock);
