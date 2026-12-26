@@ -187,6 +187,16 @@ static int jz4740_i2s_trigger(struct snd_pcm_substream *substream, int cmd,
 	case SNDRV_PCM_TRIGGER_START:
 	case SNDRV_PCM_TRIGGER_RESUME:
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+		/*
+		 * The flush at startup is not enough: without another one here
+		 * playback can start in the wrong half of a frame, with the
+		 * channels swapped.
+		 */
+		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
+		    !i2s->soc_info->shared_fifo_flush)
+			regmap_set_bits(i2s->regmap, JZ_REG_AIC_CTRL,
+					JZ_AIC_CTRL_TFLUSH);
+
 		regmap_set_bits(i2s->regmap, JZ_REG_AIC_CTRL, mask);
 		break;
 	case SNDRV_PCM_TRIGGER_STOP:
