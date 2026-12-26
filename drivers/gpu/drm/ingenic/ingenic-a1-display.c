@@ -201,6 +201,8 @@ struct a1_display {
 	unsigned int event_wait;
 	/* the planes change TOP_LAYER_EN and the latch word from commits that overlap */
 	spinlock_t lock;
+	/* the layer enable word as written: it reads back the latched value */
+	u32 layer_en;
 	/* the image on the screen or waiting for the latch, and the one before */
 	struct mutex cursor_lock;
 	struct a1_cursor_image *cursor_image;
@@ -234,6 +236,20 @@ static void a1_display_clear_bits(struct a1_display *a1, u32 reg, u32 bits)
 
 	spin_lock_irqsave(&a1->lock, flags);
 	a1_display_write(a1, reg, a1_display_read(a1, reg) & ~bits);
+	spin_unlock_irqrestore(&a1->lock, flags);
+}
+
+/*
+ * TOP_LAYER_EN reads back what the engine uses, which is not what the last
+ * write was until the latch: the planes change bits of it from a copy.
+ */
+static void a1_display_layers(struct a1_display *a1, u32 mask, u32 val)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&a1->lock, flags);
+	a1->layer_en = (a1->layer_en & ~mask) | val;
+	a1_display_write(a1, A1_VDE_TOP_LAYER_EN, a1->layer_en);
 	spin_unlock_irqrestore(&a1->lock, flags);
 }
 
@@ -309,7 +325,7 @@ static void a1_display_plane_atomic_update(struct drm_plane *plane,
 			 (fb->format->cpp[0] == 2 ? A1_VDE_G_PARA4_16BPP : 0));
 	a1_display_write(a1, A1_VDE_TOP_G_ADDR, drm_fb_dma_get_gem_addr(fb, new_state, 0));
 	a1_display_write(a1, A1_VDE_TOP_G_STRIDE, fb->pitches[0]);
-	a1_display_set_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_G);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_G, A1_VDE_TOP_LAYER_G);
 	a1_display_apply(a1);
 }
 
@@ -318,7 +334,7 @@ static void a1_display_plane_atomic_disable(struct drm_plane *plane,
 {
 	struct a1_display *a1 = to_a1_display(plane->dev);
 
-	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_G);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_G, 0);
 	a1_display_apply(a1);
 }
 
@@ -558,7 +574,7 @@ static int a1_cursor_atomic_check(struct drm_plane *plane,
 
 static void a1_cursor_hide(struct a1_display *a1)
 {
-	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_M);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_M, 0);
 	a1_display_set_bits(a1, A1_VDE_TOP_SHADOW_SET0,
 			    A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_CURSOR);
 }
@@ -603,8 +619,8 @@ static void a1_cursor_atomic_update(struct drm_plane *plane,
 			 drm_rect_height(&new_state->dst) << 16 |
 			 drm_rect_width(&new_state->dst));
 
-	if (!(a1_display_read(a1, A1_VDE_TOP_LAYER_EN) & A1_VDE_TOP_LAYER_M)) {
-		a1_display_set_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_M);
+	if (!(a1->layer_en & A1_VDE_TOP_LAYER_M)) {
+		a1_display_layers(a1, A1_VDE_TOP_LAYER_M, A1_VDE_TOP_LAYER_M);
 		latch |= A1_VDE_TOP_SHADOW_APPLY;
 	}
 	a1_display_set_bits(a1, A1_VDE_TOP_SHADOW_SET0, latch);
@@ -675,8 +691,7 @@ static void a1_display_set_timing(struct a1_display *a1,
 
 /*
  * The mixer works well above the pixel rate: 276, 368 and 552 MHz are the
- * rates the vendor's firmware runs it at in these ranges of pixel rates; no
- * other rates were tried.
+ * rates used in these ranges of pixel rates; no other rates were tried.
  */
 static int a1_display_work_rate(struct a1_display *a1, unsigned long rate,
 				unsigned long *work)
@@ -761,6 +776,8 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 	if (ret)
 		drm_err(crtc->dev, "Cannot set the clocks: %d\n", ret);
 
+	a1->layer_en = a1_display_read(a1, A1_VDE_TOP_LAYER_EN);
+
 	a1_display_set_timing(a1, mode);
 
 	for (i = 0; i < A1_VDE_LAYERS; i++)
@@ -816,8 +833,7 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 	a1->underflows = 0;
 
 	/* the layer is off while the engine still takes the write: a re-enable starts clean */
-	a1_display_clear_bits(a1, A1_VDE_TOP_LAYER_EN,
-			      A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M, 0);
 	a1_display_apply(a1);
 	a1_display_clear_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
 	a1_display_clear_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
