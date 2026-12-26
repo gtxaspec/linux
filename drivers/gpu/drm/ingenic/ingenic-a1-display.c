@@ -123,10 +123,19 @@
 #define A1_VDE_FMT_ARGB8888		0
 #define A1_VDE_FMT_ARGB1555		12
 
-/* G_PARA's reset state is an opaque layer; the boot loader sets the same */
-#define A1_VDE_G_PARA2_DEFAULT		0x00ff00ff
-#define A1_VDE_G_PARA3_DEFAULT		0x000000ff
-#define A1_VDE_G_PARA4_DEFAULT		0x100000ff
+/*
+ * G_PARA0..4 hold the colour key comparator, the global alpha (PARA0 bits
+ * 15:8) and the alpha mode (PARA3 bits 17:16). The key is off when every key
+ * value is 255 and every mask is 0; masks of 0 with keys of 0, as the boot
+ * loader leaves them, key out every black pixel with a zero X byte. 16 bit
+ * formats set bit 28 of PARA4.
+ */
+#define A1_VDE_G_PARA0_KEY_OFF		0xffff0000
+#define A1_VDE_G_PARA1_KEY_OFF		0xffffffff
+#define A1_VDE_G_PARA2_KEY_OFF		0x00000000
+#define A1_VDE_G_PARA3_KEY_OFF		0x00000000
+#define A1_VDE_G_PARA4_KEY_OFF		0x00ffff00
+#define A1_VDE_G_PARA4_16BPP		BIT(28)
 
 struct a1_display {
 	struct drm_device drm;
@@ -233,7 +242,8 @@ static void a1_display_plane_atomic_update(struct drm_plane *plane,
 		return;
 
 	a1_display_write(a1, A1_VDE_TOP_G_FMT, a1_display_format(fb->format->format));
-	a1_display_write(a1, A1_VDE_G_PARA3, A1_VDE_G_PARA3_DEFAULT);
+	a1_display_write(a1, A1_VDE_G_PARA4, A1_VDE_G_PARA4_KEY_OFF |
+			 (fb->format->cpp[0] == 2 ? A1_VDE_G_PARA4_16BPP : 0));
 	a1_display_write(a1, A1_VDE_TOP_G_ADDR, drm_fb_dma_get_gem_addr(fb, new_state, 0));
 	a1_display_write(a1, A1_VDE_TOP_G_STRIDE, fb->pitches[0]);
 	a1_display_set_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_G);
@@ -388,10 +398,10 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 		a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(i),
 				 mode->vdisplay << 16 | mode->hdisplay);
 
-	a1_display_write(a1, A1_VDE_G_PARA0, 0);
-	a1_display_write(a1, A1_VDE_G_PARA1, 0);
-	a1_display_write(a1, A1_VDE_G_PARA2, A1_VDE_G_PARA2_DEFAULT);
-	a1_display_write(a1, A1_VDE_G_PARA4, A1_VDE_G_PARA4_DEFAULT);
+	a1_display_write(a1, A1_VDE_G_PARA0, A1_VDE_G_PARA0_KEY_OFF);
+	a1_display_write(a1, A1_VDE_G_PARA1, A1_VDE_G_PARA1_KEY_OFF);
+	a1_display_write(a1, A1_VDE_G_PARA2, A1_VDE_G_PARA2_KEY_OFF);
+	a1_display_write(a1, A1_VDE_G_PARA3, A1_VDE_G_PARA3_KEY_OFF);
 
 	/* a stop of the DMA, from a CRTC disable, ends here */
 	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 0);
