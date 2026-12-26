@@ -180,6 +180,7 @@ static void device_run(void *priv)
 
 	ret = pm_runtime_resume_and_get(vpu->dev);
 	if (ret < 0) {
+		v4l2_ctrl_request_complete(src->vb2_buf.req_obj.req, &ctx->ctrl_handler);
 		hantro_job_finish_no_pm(ctx, VB2_BUF_STATE_ERROR);
 		return;
 	}
@@ -187,8 +188,10 @@ static void device_run(void *priv)
 	v4l2_m2m_buf_copy_metadata(src, dst);
 
 	ret = ctx->codec_ops->run(ctx);
-	if (ret)
+	if (ret) {
+		v4l2_ctrl_request_complete(src->vb2_buf.req_obj.req, &ctx->ctrl_handler);
 		hantro_job_finish(ctx, VB2_BUF_STATE_ERROR);
+	}
 }
 
 static const struct v4l2_m2m_ops vpu_m2m_ops = {
