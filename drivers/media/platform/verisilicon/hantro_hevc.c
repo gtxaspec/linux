@@ -111,6 +111,28 @@ static int tile_buffer_reallocate(struct hantro_ctx *ctx)
 
 static int hantro_hevc_validate_sps(struct hantro_ctx *ctx, const struct v4l2_ctrl_hevc_sps *sps)
 {
+	unsigned int log2_ctb_size = sps->log2_min_luma_coding_block_size_minus3 + 3 +
+				     sps->log2_diff_max_min_luma_coding_block_size;
+
+	/* The buffers are for the format's size, the hardware goes by the SPS */
+	if (sps->pic_width_in_luma_samples > ctx->src_fmt.width ||
+	    sps->pic_height_in_luma_samples > ctx->src_fmt.height ||
+	    !sps->pic_width_in_luma_samples || !sps->pic_height_in_luma_samples)
+		return -EINVAL;
+
+	/* The motion data is for CTBs of 16x16 to 64x64 */
+	if (sps->log2_min_luma_coding_block_size_minus3 > 3 ||
+	    sps->log2_diff_max_min_luma_coding_block_size > 3 ||
+	    log2_ctb_size < 4 || log2_ctb_size > 6 ||
+	    (sps->pic_width_in_luma_samples | sps->pic_height_in_luma_samples) &
+	    ((8 << sps->log2_min_luma_coding_block_size_minus3) - 1))
+		return -EINVAL;
+
+	/* The picture buffers are for one depth */
+	if (sps->bit_depth_luma_minus8 + 8 != ctx->bit_depth ||
+	    sps->bit_depth_chroma_minus8 != sps->bit_depth_luma_minus8)
+		return -EINVAL;
+
 	/*
 	 * for tile pixel format check if the width and height match
 	 * hardware constraints
@@ -128,10 +150,42 @@ static int hantro_hevc_validate_sps(struct hantro_ctx *ctx, const struct v4l2_ct
 	return 0;
 }
 
+/* The hardware goes by the sizes of the tiles: they have to add up to the picture */
+static int hantro_hevc_validate_tiles(const struct v4l2_ctrl_hevc_sps *sps,
+				      const struct v4l2_ctrl_hevc_pps *pps)
+{
+	unsigned int ctb_size = 8 << (sps->log2_min_luma_coding_block_size_minus3 +
+				      sps->log2_diff_max_min_luma_coding_block_size);
+	unsigned int width = DIV_ROUND_UP(sps->pic_width_in_luma_samples, ctb_size);
+	unsigned int height = DIV_ROUND_UP(sps->pic_height_in_luma_samples, ctb_size);
+	unsigned int cols = pps->num_tile_columns_minus1;
+	unsigned int rows = pps->num_tile_rows_minus1;
+	unsigned int i;
+
+	if (!(pps->flags & V4L2_HEVC_PPS_FLAG_TILES_ENABLED))
+		return 0;
+
+	/* the last column and row have what is left */
+	if (!(pps->flags & V4L2_HEVC_PPS_FLAG_UNIFORM_SPACING)) {
+		unsigned int w = 0, h = 0;
+
+		for (i = 0; i < cols; i++)
+			w += pps->column_width_minus1[i] + 1;
+		for (i = 0; i < rows; i++)
+			h += pps->row_height_minus1[i] + 1;
+		cols = w;
+		rows = h;
+	}
+
+	return cols < width && rows < height ? 0 : -EINVAL;
+}
+
 int hantro_hevc_dec_prepare_run(struct hantro_ctx *ctx)
 {
 	struct hantro_hevc_dec_hw_ctx *hevc_ctx = &ctx->hevc_dec;
 	struct hantro_hevc_dec_ctrls *ctrls = &hevc_ctx->ctrls;
+	const struct v4l2_ctrl_hevc_sps *sps;
+	const struct v4l2_ctrl_hevc_pps *pps;
 	int ret;
 
 	hantro_start_prepare_run(ctx);
@@ -146,19 +200,26 @@ int hantro_hevc_dec_prepare_run(struct hantro_ctx *ctx)
 	if (WARN_ON(!ctrls->scaling))
 		return -EINVAL;
 
-	ctrls->sps =
-		hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_SPS);
-	if (WARN_ON(!ctrls->sps))
+	/* Userspace can change the current values at any time: check and use a copy */
+	sps = hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_SPS);
+	if (WARN_ON(!sps))
 		return -EINVAL;
+	hevc_ctx->sps = *sps;
+	ctrls->sps = &hevc_ctx->sps;
 
 	ret = hantro_hevc_validate_sps(ctx, ctrls->sps);
 	if (ret)
 		return ret;
 
-	ctrls->pps =
-		hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_PPS);
-	if (WARN_ON(!ctrls->pps))
+	pps = hantro_get_ctrl(ctx, V4L2_CID_STATELESS_HEVC_PPS);
+	if (WARN_ON(!pps))
 		return -EINVAL;
+	hevc_ctx->pps = *pps;
+	ctrls->pps = &hevc_ctx->pps;
+
+	ret = hantro_hevc_validate_tiles(ctrls->sps, ctrls->pps);
+	if (ret)
+		return ret;
 
 	ret = tile_buffer_reallocate(ctx);
 	if (ret)

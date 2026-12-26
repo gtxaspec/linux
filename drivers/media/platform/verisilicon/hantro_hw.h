@@ -150,6 +150,8 @@ struct hantro_hevc_dec_ctrls {
  * @ref_bufs_poc:	Internal reference buffers picture order count
  * @ref_bufs_used:	Bitfield of used reference buffers
  * @ctrls:		V4L2 controls attached to a run
+ * @sps:		The SPS of a run, checked
+ * @pps:		The PPS of a run, checked
  * @use_compression:	use reference buffer compression
  */
 struct hantro_hevc_dec_hw_ctx {
@@ -162,6 +164,8 @@ struct hantro_hevc_dec_hw_ctx {
 	s32 ref_bufs_poc[NUM_REF_PICTURES];
 	u32 ref_bufs_used;
 	struct hantro_hevc_dec_ctrls ctrls;
+	struct v4l2_ctrl_hevc_sps sps;
+	struct v4l2_ctrl_hevc_pps pps;
 	bool use_compression;
 };
 
