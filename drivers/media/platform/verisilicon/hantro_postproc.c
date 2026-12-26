@@ -202,7 +202,7 @@ static unsigned int hantro_postproc_buffer_size(struct hantro_ctx *ctx)
 
 	buf_size = ctx->ref_fmt.plane_fmt[0].sizeimage;
 	if (ctx->vpu_src_fmt->fourcc == V4L2_PIX_FMT_H264_SLICE)
-		buf_size += hantro_h264_mv_size(ctx->ref_fmt.width,
+		buf_size += hantro_h264_mv_size(ctx, ctx->ref_fmt.width,
 						ctx->ref_fmt.height);
 	else if (ctx->vpu_src_fmt->fourcc == V4L2_PIX_FMT_VP9_FRAME)
 		buf_size += hantro_vp9_mv_size(ctx->ref_fmt.width,

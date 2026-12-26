@@ -257,8 +257,15 @@ queue_init(void *priv, struct vb2_queue *src_vq, struct vb2_queue *dst_vq)
 
 static int hantro_try_ctrl(struct v4l2_ctrl *ctrl)
 {
+	struct hantro_ctx *ctx = container_of(ctrl->handler, struct hantro_ctx, ctrl_handler);
+
 	if (ctrl->id == V4L2_CID_STATELESS_H264_SPS) {
 		const struct v4l2_ctrl_h264_sps *sps = ctrl->p_new.p_h264_sps;
+
+		if (ctx->dev->variant->vc8000d && sps->profile_idc &&
+		    (!sps->chroma_format_idc || !(sps->flags & V4L2_H264_SPS_FLAG_FRAME_MBS_ONLY)))
+			/* No monochrome or interlaced; the control's default is neither */
+			return -EINVAL;
 
 		if (sps->chroma_format_idc > 1)
 			/* Only 4:0:0 and 4:2:0 are supported */

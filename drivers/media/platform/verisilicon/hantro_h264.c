@@ -22,6 +22,9 @@
 #define POC_BUFFER_SIZE			34
 #define SCALING_LIST_SIZE		(6 * 16 + 2 * 64)
 
+/* the VC8000D wants the scaling lists at a 16 byte boundary */
+#define VC8000D_SCALING_LIST_PAD	8
+
 /*
  * For valid and long term reference marking, index are reversed, so bit 31
  * indicates the status of the picture 0.
@@ -32,7 +35,7 @@
 struct hantro_h264_dec_priv_tbl {
 	u32 cabac_table[CABAC_INIT_BUFFER_SIZE];
 	u32 poc[POC_BUFFER_SIZE];
-	u8 scaling_list[SCALING_LIST_SIZE];
+	u8 scaling_list[SCALING_LIST_SIZE + VC8000D_SCALING_LIST_PAD];
 };
 
 /*
@@ -198,6 +201,36 @@ static const u32 h264_cabac_table[] = {
 	0x1f0c2517, 0x1f261440
 };
 
+size_t hantro_h264_mv_size(const struct hantro_ctx *ctx, unsigned int width,
+			   unsigned int height)
+{
+	/* The VC8000D stores more for each macroblock than the G1 */
+	unsigned int mb_size = ctx->dev->variant->vc8000d ? 80 : 64;
+
+	/*
+	 * A decoded 8-bit 4:2:0 NV12 frame may need memory for up to
+	 * 448 bytes per macroblock with additional 32 bytes on
+	 * multi-core variants.
+	 *
+	 * The H264 decoder needs extra space on the output buffers
+	 * to store motion vectors. This is needed for reference
+	 * frames and only if the format is non-post-processed NV12.
+	 *
+	 * Memory layout is as follow:
+	 *
+	 * +---------------------------+
+	 * | Y-plane   256 bytes x MBs |
+	 * +---------------------------+
+	 * | UV-plane  128 bytes x MBs |
+	 * +---------------------------+
+	 * | MV buffer  64 bytes x MBs |
+	 * +---------------------------+
+	 * | MC sync          32 bytes |
+	 * +---------------------------+
+	 */
+	return mb_size * MB_WIDTH(width) * MB_WIDTH(height) + 32;
+}
+
 static void
 assemble_scaling_list(struct hantro_ctx *ctx)
 {
@@ -208,12 +241,17 @@ assemble_scaling_list(struct hantro_ctx *ctx)
 	const size_t list_len_4x4 = ARRAY_SIZE(scaling->scaling_list_4x4[0]);
 	const size_t list_len_8x8 = ARRAY_SIZE(scaling->scaling_list_8x8[0]);
 	struct hantro_h264_dec_priv_tbl *tbl = ctx->h264_dec.priv.cpu;
-	u32 *dst = (u32 *)tbl->scaling_list;
+	u8 *list = tbl->scaling_list;
+	u32 *dst;
 	const u32 *src;
 	int i, j;
 
 	if (!(pps->flags & V4L2_H264_PPS_FLAG_SCALING_MATRIX_PRESENT))
 		return;
+
+	if (ctx->dev->variant->vc8000d)
+		list += VC8000D_SCALING_LIST_PAD;
+	dst = (u32 *)list;
 
 	for (i = 0; i < num_list_4x4; i++) {
 		src = (u32 *)&scaling->scaling_list_4x4[i];

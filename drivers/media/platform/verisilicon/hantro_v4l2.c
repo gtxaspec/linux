@@ -369,7 +369,7 @@ static int hantro_try_fmt(const struct hantro_ctx *ctx,
 		if (ctx->vpu_src_fmt->fourcc == V4L2_PIX_FMT_H264_SLICE &&
 		    !hantro_needs_postproc(ctx, fmt))
 			pix_mp->plane_fmt[0].sizeimage +=
-				hantro_h264_mv_size(pix_mp->width,
+				hantro_h264_mv_size(ctx, pix_mp->width,
 						    pix_mp->height);
 		else if (ctx->vpu_src_fmt->fourcc == V4L2_PIX_FMT_VP9_FRAME &&
 			 !hantro_needs_postproc(ctx, fmt))

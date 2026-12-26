@@ -15,12 +15,18 @@
 #define VC8000D_REG_DEC_CTRL	G2_SWREG(2)
 #define VC8000D_REG_LAST_CTRL	G2_SWREG(63)
 
+#define vc8000d_tab_swap		G2_DEC_REG(2, 12, 0xf)
+#define VC8000D_TAB_SWAP_H264		0x3
 #define vc8000d_clk_gate_e		G2_DEC_REG(2, 10, 0x1)
+#define vc8000d_tiled_mode_lsb		G2_DEC_REG(2, 7, 0x1)
 #define vc8000d_ref_compress_bypass	G2_DEC_REG(3, 8, 0x1)
 #define vc8000d_num_tile_cols		G2_DEC_REG(10, 17, 0x7f)
 #define vc8000d_num_tile_rows		G2_DEC_REG(10, 12, 0x1f)
+#define vc8000d_h264_idr_pic_id		G2_DEC_REG(12, 16, 0xffff)
 #define vc8000d_start_code_e		G2_DEC_REG(13, 31, 0x1)
 #define vc8000d_init_qp			G2_DEC_REG(13, 24, 0x7f)
+#define VC8000D_REG_H264_B_LIST(i)	G2_SWREG(14 + (i))
+#define VC8000D_REG_H264_TABLE		G2_SWREG(175)
 #define vc8000d_refer_lterm_e		G2_DEC_REG(38, 0, 0xffff)
 
 /*

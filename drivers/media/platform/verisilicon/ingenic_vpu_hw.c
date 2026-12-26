@@ -51,6 +51,19 @@ static const struct hantro_fmt a1_vdec_fmts[] = {
 			.step_height = 8,
 		},
 	},
+	{
+		.fourcc = V4L2_PIX_FMT_H264_SLICE,
+		.codec_mode = HANTRO_MODE_H264_DEC,
+		.max_depth = 2,
+		.frmsize = {
+			.min_width = FMT_MIN_WIDTH,
+			.max_width = A1_MAX_SIZE,
+			.step_width = MB_DIM,
+			.min_height = FMT_MIN_HEIGHT,
+			.max_height = A1_MAX_SIZE,
+			.step_height = MB_DIM,
+		},
+	},
 };
 
 static const struct hantro_fmt a1_vdec_postproc_fmts[] = {
@@ -91,6 +104,12 @@ static int a1_vdec_runtime_resume(struct hantro_dev *vpu)
 }
 
 static const struct hantro_codec_ops a1_vdec_codec_ops[] = {
+	[HANTRO_MODE_H264_DEC] = {
+		.run = hantro_vc8000d_h264_dec_run,
+		.reset = hantro_vc8000d_reset,
+		.init = hantro_h264_dec_init,
+		.exit = hantro_h264_dec_exit,
+	},
 	[HANTRO_MODE_HEVC_DEC] = {
 		.run = hantro_g2_hevc_dec_run,
 		.reset = hantro_vc8000d_reset,
@@ -112,7 +131,7 @@ const struct hantro_variant a1_vdec_variant = {
 	.postproc_fmts = a1_vdec_postproc_fmts,
 	.num_postproc_fmts = ARRAY_SIZE(a1_vdec_postproc_fmts),
 	.postproc_ops = &hantro_vc8000d_postproc_ops,
-	.codec = HANTRO_HEVC_DECODER,
+	.codec = HANTRO_H264_DECODER | HANTRO_HEVC_DECODER,
 	.codec_ops = a1_vdec_codec_ops,
 	.runtime_resume = a1_vdec_runtime_resume,
 	.irqs = a1_vdec_irqs,
