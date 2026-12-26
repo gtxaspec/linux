@@ -18,7 +18,7 @@
  * Copyright (C) 2026 Alfonso Gamboa <gtxent@gmail.com>
  */
 
-#include <linux/bitfield.h>
+#include <linux/bits.h>
 #include <linux/clk.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -32,7 +32,6 @@
 #include <drm/clients/drm_client_setup.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
-#include <drm/drm_blend.h>
 #include <drm/drm_bridge.h>
 #include <drm/drm_bridge_connector.h>
 #include <drm/drm_connector.h>
@@ -84,9 +83,6 @@
 #define A1_VDE_G_PARA2			0x202d0
 #define A1_VDE_G_PARA3			0x202d4
 #define A1_VDE_G_PARA4			0x202d8
-#define A1_VDE_G_ALPHA_MODE		GENMASK(17, 16)
-#define A1_VDE_G_ALPHA_GLOBAL		0
-#define A1_VDE_G_ALPHA_PIXEL		1
 
 /* DSC block: output timing */
 #define A1_VDE_DSC_ENABLE		0x30000
@@ -179,10 +175,8 @@ static int a1_display_format(u32 format)
 {
 	switch (format) {
 	case DRM_FORMAT_XRGB8888:
-	case DRM_FORMAT_ARGB8888:
 		return A1_VDE_FMT_ARGB8888;
 	case DRM_FORMAT_XRGB1555:
-	case DRM_FORMAT_ARGB1555:
 		return A1_VDE_FMT_ARGB1555;
 	default:
 		return -EINVAL;
@@ -191,9 +185,7 @@ static int a1_display_format(u32 format)
 
 static const u32 a1_display_formats[] = {
 	DRM_FORMAT_XRGB8888,
-	DRM_FORMAT_ARGB8888,
 	DRM_FORMAT_XRGB1555,
-	DRM_FORMAT_ARGB1555,
 };
 
 static int a1_display_plane_atomic_check(struct drm_plane *plane,
@@ -241,11 +233,7 @@ static void a1_display_plane_atomic_update(struct drm_plane *plane,
 		return;
 
 	a1_display_write(a1, A1_VDE_TOP_G_FMT, a1_display_format(fb->format->format));
-	a1_display_write(a1, A1_VDE_G_PARA3,
-			 (A1_VDE_G_PARA3_DEFAULT & ~A1_VDE_G_ALPHA_MODE) |
-			 FIELD_PREP(A1_VDE_G_ALPHA_MODE,
-				    fb->format->has_alpha ? A1_VDE_G_ALPHA_PIXEL :
-							    A1_VDE_G_ALPHA_GLOBAL));
+	a1_display_write(a1, A1_VDE_G_PARA3, A1_VDE_G_PARA3_DEFAULT);
 	a1_display_write(a1, A1_VDE_TOP_G_ADDR, drm_fb_dma_get_gem_addr(fb, new_state, 0));
 	a1_display_write(a1, A1_VDE_TOP_G_STRIDE, fb->pitches[0]);
 	a1_display_set_bits(a1, A1_VDE_TOP_LAYER_EN, A1_VDE_TOP_LAYER_G);
@@ -702,11 +690,6 @@ static int a1_display_probe(struct platform_device *pdev)
 				       a1_display_formats,
 				       ARRAY_SIZE(a1_display_formats), NULL,
 				       DRM_PLANE_TYPE_PRIMARY, NULL);
-	if (ret)
-		return ret;
-
-	ret = drm_plane_create_blend_mode_property(&a1->plane,
-						   BIT(DRM_MODE_BLEND_PREMULTI));
 	if (ret)
 		return ret;
 
