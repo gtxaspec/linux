@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/ingenic,a1-vc8000d.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 video decoder
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The A1 decodes H.264 and HEVC with a VeriSilicon VC8000D. A command sequencer
+  (VCMD) is in front of the decoder's registers and a cache block between the
+  decoder and the bus, all three in one register window with one interrupt.
+  The SoC's JPEG block must not run while the decoder's clock is on, or reads of
+  the decoder's registers go wrong until the SoC is reset.
+
+properties:
+  compatible:
+    const: ingenic,a1-vc8000d
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  clock-names:
+    items:
+      - const: gate_vc8000d
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    video-decoder@13100000 {
+        compatible = "ingenic,a1-vc8000d";
+        reg = <0x13100000 0x100000>;
+        interrupt-parent = <&intc>;
+        interrupts = <42>;
+        clocks = <&cgu A1_CLK_VC8000D>;
+    };
