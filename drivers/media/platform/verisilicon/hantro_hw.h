@@ -513,9 +513,10 @@ hantro_hevc_mv_size(unsigned int width, unsigned int height)
 {
 	/*
 	 * A CTB can be 64x64, 32x32 or 16x16.
-	 * Allocated memory for the "worse" case: 16x16
+	 * The hardware writes 16 bytes for each 16x16 block, also for those of
+	 * a CTB that are outside of the picture.
 	 */
-	return width * height / 16;
+	return ALIGN(width, 64) * ALIGN(height, 64) / 16;
 }
 
 static inline size_t
