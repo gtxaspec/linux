@@ -36,6 +36,7 @@
 #include <linux/of_graph.h>
 #include <linux/platform_device.h>
 #include <linux/pm.h>
+#include <linux/seq_file.h>
 #include <linux/slab.h>
 
 #include <drm/clients/drm_client_setup.h>
@@ -48,6 +49,7 @@
 #include <drm/drm_bridge_connector.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_crtc.h>
+#include <drm/drm_debugfs.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_dumb_buffers.h>
 #include <drm/drm_encoder.h>
@@ -279,6 +281,11 @@ struct a1_display {
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 	unsigned int underflows;
+	/* since the probe, for debugfs */
+	u32 frames;
+	u32 underflows_total;
+	u32 latch_misses;
+	u32 latch_timeouts;
 	/* the flip event waits for the latch of the registers, under the event lock */
 	struct drm_pending_vblank_event *event;
 	unsigned int event_wait;
@@ -1526,13 +1533,22 @@ static void a1_display_vblank(struct a1_display *a1)
 
 	drm_crtc_handle_vblank(crtc);
 
+	WRITE_ONCE(a1->frames, a1->frames + 1);
+
 	spin_lock(&a1->drm.event_lock);
-	if (a1->event &&
-	    (!(a1_display_read(a1, A1_VDE_TOP_SHADOW_SET0) & A1_VDE_TOP_SHADOW_APPLY) ||
-	     ++a1->event_wait >= A1_VDE_LATCH_WAIT)) {
-		drm_crtc_send_vblank_event(crtc, a1->event);
-		a1->event = NULL;
-		drm_crtc_vblank_put(crtc);
+	if (a1->event) {
+		bool pending = a1_display_read(a1, A1_VDE_TOP_SHADOW_SET0) &
+			       A1_VDE_TOP_SHADOW_APPLY;
+
+		if (pending)
+			WRITE_ONCE(a1->latch_misses, a1->latch_misses + 1);
+		if (!pending || ++a1->event_wait >= A1_VDE_LATCH_WAIT) {
+			if (pending)
+				WRITE_ONCE(a1->latch_timeouts, a1->latch_timeouts + 1);
+			drm_crtc_send_vblank_event(crtc, a1->event);
+			a1->event = NULL;
+			drm_crtc_vblank_put(crtc);
+		}
 	}
 	spin_unlock(&a1->drm.event_lock);
 }
@@ -1554,11 +1570,26 @@ static irqreturn_t a1_display_irq(int irq, void *data)
 
 		if (i == 0 && (status & A1_VDE_INTP0_VBLANK))
 			a1_display_vblank(a1);
-		if (i == 1 && (status & A1_VDE_INTP1_UNDERFLOW))
+		if (i == 1 && (status & A1_VDE_INTP1_UNDERFLOW)) {
 			a1->underflows++;
+			WRITE_ONCE(a1->underflows_total, a1->underflows_total + 1);
+		}
 	}
 
 	return ret;
+}
+
+static int a1_display_counters_show(struct seq_file *m, void *data)
+{
+	struct drm_debugfs_entry *entry = m->private;
+	struct a1_display *a1 = to_a1_display(entry->dev);
+
+	seq_printf(m, "frames %u\n", READ_ONCE(a1->frames));
+	seq_printf(m, "underflows %u\n", READ_ONCE(a1->underflows_total));
+	seq_printf(m, "latch_misses %u\n", READ_ONCE(a1->latch_misses));
+	seq_printf(m, "latch_timeouts %u\n", READ_ONCE(a1->latch_timeouts));
+
+	return 0;
 }
 
 DEFINE_DRM_GEM_DMA_FOPS(a1_display_fops);
@@ -1782,6 +1813,8 @@ static int a1_display_probe(struct platform_device *pdev)
 
 	drm_mode_config_reset(drm);
 	drmm_kms_helper_poll_init(drm);
+
+	drm_debugfs_add_file(drm, "a1_counters", a1_display_counters_show, NULL);
 
 	ret = devm_request_irq(dev, irq, a1_display_irq, 0, dev_name(dev), a1);
 	if (ret)
