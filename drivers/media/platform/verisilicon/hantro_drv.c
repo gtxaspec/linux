@@ -52,6 +52,10 @@ dma_addr_t hantro_get_ref(struct hantro_ctx *ctx, u64 ts)
 	buf = vb2_find_buffer(q, ts);
 	if (!buf)
 		return 0;
+	/* a picture from before a change of the format can be too small */
+	if (!hantro_needs_postproc(ctx, ctx->vpu_dst_fmt) &&
+	    vb2_plane_size(buf, 0) < ctx->dst_fmt.plane_fmt[0].sizeimage)
+		return 0;
 	return hantro_get_dec_buf_addr(ctx, buf);
 }
 
