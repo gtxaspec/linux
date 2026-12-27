@@ -419,8 +419,15 @@ static int mt7601u_load_firmware(struct mt7601u_dev *dev)
 	mt7601u_wr(dev, MT_USB_DMA_CFG, (MT_USB_DMA_CFG_RX_BULK_EN |
 					 MT_USB_DMA_CFG_TX_BULK_EN));
 
-	if (firmware_running(dev))
-		return firmware_request_cache(dev->dev, MT7601U_FIRMWARE);
+	/* A warm reset keeps the dongle powered and its old firmware running;
+	 * reset the MCU and load it again instead of trusting that state.
+	 */
+	if (firmware_running(dev)) {
+		dev_info(dev->dev, "MCU firmware still running, resetting it\n");
+		mt7601u_vendor_reset(dev);
+		msleep(5);
+		mt7601u_wr(dev, MT_MCU_COM_REG0, 0);
+	}
 
 	/* Try loading firmware from multiple locations */
 	fw = NULL;
