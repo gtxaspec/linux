@@ -3055,6 +3055,8 @@ static int t31_ssi0_ce_pins[] = { 0x4e, };
 /* The vendor names the pads of SSI1, not their roles */
 static int t31_ssi1_b1_pins[] = { 0x31, 0x32, 0x39, 0x3a, };
 static int t31_ssi1_b2_pins[] = { 0x3b, 0x3c, 0x3d, 0x3e, };
+/* the same pads without the one the vendor calls chip select: a GPIO of the board */
+static int t31_ssi1_b2_nce_pins[] = { 0x3b, 0x3c, 0x3d, };
 static int t31_mac_rmii_pins[] = {
 	0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e,
 };
@@ -3106,6 +3108,7 @@ static const struct group_desc t31_groups[] = {
 	INGENIC_PIN_GROUP("ssi0-ce", t31_ssi0_ce, 0),
 	INGENIC_PIN_GROUP("ssi1-b1", t31_ssi1_b1, 1),
 	INGENIC_PIN_GROUP("ssi1-b2", t31_ssi1_b2, 2),
+	INGENIC_PIN_GROUP("ssi1-b2-nce", t31_ssi1_b2_nce, 2),
 	INGENIC_PIN_GROUP("mac-rmii", t31_mac_rmii, 0),
 	INGENIC_PIN_GROUP("pwm0", t31_pwm_pwm0, 0),
 	INGENIC_PIN_GROUP("pwm1", t31_pwm_pwm1, 0),
@@ -3141,7 +3144,7 @@ static const char *t31_ssi0_groups[] = {
 	"ssi0-dt", "ssi0-dr", "ssi0-clk", "ssi0-ce",
 };
 
-static const char * const t31_ssi1_groups[] = { "ssi1-b1", "ssi1-b2", };
+static const char * const t31_ssi1_groups[] = { "ssi1-b1", "ssi1-b2", "ssi1-b2-nce", };
 static const char *t31_mac_groups[] = { "mac-rmii", };
 static const char * const t31_pwm0_groups[] = { "pwm0", "pwm0-pa14", "pwm0-pb17", };
 static const char * const t31_pwm1_groups[] = { "pwm1", "pwm1-pa22", "pwm1-pb18", };
