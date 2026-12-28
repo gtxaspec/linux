@@ -99,6 +99,8 @@ struct dwc2_hsotg_req;
  * @desc_count: Count of entries within the DMA descriptor chain of EP.
  * @next_desc: index of next free descriptor in the ISOC chain under SW control.
  * @compl_desc: index of next descriptor to be completed by xFerComplete
+ * @desc_used: number of isochronous descriptors filled and not completed
+ * @desc_wait: first queued isochronous request still waiting for a descriptor
  * @total_data: The total number of data bytes done.
  * @fifo_size: The size of the FIFO (for periodic IN endpoints)
  * @fifo_index: For Dedicated FIFO operation, only FIFO0 can be used for EP0.
@@ -155,6 +157,8 @@ struct dwc2_hsotg_ep {
 
 	unsigned int		next_desc;
 	unsigned int		compl_desc;
+	unsigned int		desc_used;
+	struct dwc2_hsotg_req	*desc_wait;
 
 	char                    name[10];
 };

@@ -920,9 +920,8 @@ static int dwc2_gadget_fill_isoc_desc(struct dwc2_hsotg_ep *hs_ep,
 	index = hs_ep->next_desc;
 	desc = &hs_ep->desc_list[index];
 
-	/* Check if descriptor chain full */
-	if ((desc->status >> DEV_DMA_BUFF_STS_SHIFT) ==
-	    DEV_DMA_BUFF_STS_HREADY) {
+	/* One entry stays free, so that the core never wraps onto a done one */
+	if (hs_ep->desc_used >= MAX_DMA_DESC_NUM_HS_ISOC - 1) {
 		dev_dbg(hsotg->dev, "%s: desc chain full\n", __func__);
 		return 1;
 	}
@@ -962,12 +961,41 @@ static int dwc2_gadget_fill_isoc_desc(struct dwc2_hsotg_ep *hs_ep,
 	if (hs_ep->dir_in)
 		dwc2_gadget_incr_frame_num(hs_ep);
 
+	hs_ep->desc_used++;
+
 	/* Update index of last configured entry in the chain */
 	hs_ep->next_desc++;
 	if (hs_ep->next_desc >= MAX_DMA_DESC_NUM_HS_ISOC)
 		hs_ep->next_desc = 0;
 
 	return 0;
+}
+
+/*
+ * Give descriptors to the queued requests that have none, in queue order.
+ * A request left over when the chain is full waits for a completion.
+ */
+static void dwc2_gadget_fill_isoc_queue(struct dwc2_hsotg_ep *hs_ep)
+{
+	struct dwc2_hsotg_req *hs_req = hs_ep->desc_wait;
+
+	while (hs_req) {
+		dma_addr_t dma_addr = hs_req->req.dma;
+
+		if (hs_req->req.num_sgs)
+			dma_addr = sg_dma_address(hs_req->req.sg);
+
+		if (dwc2_gadget_fill_isoc_desc(hs_ep, dma_addr,
+					       hs_req->req.length))
+			break;
+
+		if (list_is_last(&hs_req->queue, &hs_ep->queue))
+			hs_req = NULL;
+		else
+			hs_req = list_next_entry(hs_req, queue);
+	}
+
+	hs_ep->desc_wait = hs_req;
 }
 
 /*
@@ -980,9 +1008,7 @@ static int dwc2_gadget_fill_isoc_desc(struct dwc2_hsotg_ep *hs_ep,
 static void dwc2_gadget_start_isoc_ddma(struct dwc2_hsotg_ep *hs_ep)
 {
 	struct dwc2_hsotg *hsotg = hs_ep->parent;
-	struct dwc2_hsotg_req *hs_req, *treq;
 	int index = hs_ep->index;
-	int ret;
 	int i;
 	u32 dma_reg;
 	u32 depctl;
@@ -1004,18 +1030,10 @@ static void dwc2_gadget_start_isoc_ddma(struct dwc2_hsotg_ep *hs_ep)
 	}
 
 	hs_ep->next_desc = 0;
-	list_for_each_entry_safe(hs_req, treq, &hs_ep->queue, queue) {
-		dma_addr_t dma_addr = hs_req->req.dma;
-
-		if (hs_req->req.num_sgs) {
-			WARN_ON(hs_req->req.num_sgs > 1);
-			dma_addr = sg_dma_address(hs_req->req.sg);
-		}
-		ret = dwc2_gadget_fill_isoc_desc(hs_ep, dma_addr,
-						 hs_req->req.length);
-		if (ret)
-			break;
-	}
+	hs_ep->desc_used = 0;
+	hs_ep->desc_wait = list_first_entry(&hs_ep->queue,
+					    struct dwc2_hsotg_req, queue);
+	dwc2_gadget_fill_isoc_queue(hs_ep);
 
 	hs_ep->compl_desc = 0;
 	depctl = hs_ep->dir_in ? DIEPCTL(index) : DOEPCTL(index);
@@ -1488,14 +1506,9 @@ static int dwc2_hsotg_ep_queue(struct usb_ep *ep, struct usb_request *req,
 	 */
 	if (using_desc_dma(hs) && hs_ep->isochronous) {
 		if (hs_ep->target_frame != TARGET_FRAME_INITIAL) {
-			dma_addr_t dma_addr = hs_req->req.dma;
-
-			if (hs_req->req.num_sgs) {
-				WARN_ON(hs_req->req.num_sgs > 1);
-				dma_addr = sg_dma_address(hs_req->req.sg);
-			}
-			dwc2_gadget_fill_isoc_desc(hs_ep, dma_addr,
-						   hs_req->req.length);
+			if (!hs_ep->desc_wait)
+				hs_ep->desc_wait = hs_req;
+			dwc2_gadget_fill_isoc_queue(hs_ep);
 		}
 		return 0;
 	}
@@ -2181,6 +2194,9 @@ static void dwc2_hsotg_complete_request(struct dwc2_hsotg *hsotg,
 	dwc2_hsotg_handle_unaligned_buf_complete(hsotg, hs_ep, hs_req);
 
 	hs_ep->req = NULL;
+	if (hs_ep->desc_wait == hs_req)
+		hs_ep->desc_wait = list_is_last(&hs_req->queue, &hs_ep->queue) ?
+				   NULL : list_next_entry(hs_req, queue);
 	list_del_init(&hs_req->queue);
 
 	/*
@@ -2228,8 +2244,9 @@ static void dwc2_gadget_complete_isoc_request_ddma(struct dwc2_hsotg_ep *hs_ep)
 	desc_sts = hs_ep->desc_list[hs_ep->compl_desc].status;
 
 	/* Process only descriptors with buffer status set to DMA done */
-	while ((desc_sts & DEV_DMA_BUFF_STS_MASK) >>
+	while (hs_ep->desc_used && (desc_sts & DEV_DMA_BUFF_STS_MASK) >>
 		DEV_DMA_BUFF_STS_SHIFT == DEV_DMA_BUFF_STS_DMADONE) {
+		int result = -EXDEV;
 
 		hs_req = get_ep_head(hs_ep);
 		if (!hs_req) {
@@ -2241,6 +2258,7 @@ static void dwc2_gadget_complete_isoc_request_ddma(struct dwc2_hsotg_ep *hs_ep)
 		/* Check completion status */
 		if ((desc_sts & DEV_DMA_STS_MASK) >> DEV_DMA_STS_SHIFT ==
 			DEV_DMA_STS_SUCC) {
+			result = 0;
 			mask = hs_ep->dir_in ? DEV_DMA_ISOC_TX_NBYTES_MASK :
 				DEV_DMA_ISOC_RX_NBYTES_MASK;
 			ureq->actual = ureq->length - ((desc_sts & mask) >>
@@ -2258,11 +2276,15 @@ static void dwc2_gadget_complete_isoc_request_ddma(struct dwc2_hsotg_ep *hs_ep)
 				DEV_DMA_ISOC_FRNUM_SHIFT;
 		}
 
-		dwc2_hsotg_complete_request(hsotg, hs_ep, hs_req, 0);
-
+		/* Free the descriptor first: the callback queues requests */
+		hs_ep->desc_used--;
 		hs_ep->compl_desc++;
 		if (hs_ep->compl_desc > (MAX_DMA_DESC_NUM_HS_ISOC - 1))
 			hs_ep->compl_desc = 0;
+
+		dwc2_hsotg_complete_request(hsotg, hs_ep, hs_req, result);
+		dwc2_gadget_fill_isoc_queue(hs_ep);
+
 		desc_sts = hs_ep->desc_list[hs_ep->compl_desc].status;
 	}
 }
@@ -2282,9 +2304,12 @@ static void dwc2_gadget_handle_isoc_bna(struct dwc2_hsotg_ep *hs_ep)
 
 	if (!hs_ep->dir_in)
 		dwc2_flush_rx_fifo(hsotg);
-	dwc2_hsotg_complete_request(hsotg, hs_ep, get_ep_head(hs_ep), 0);
-
+	/* start_isoc_ddma() rebuilds the chain for what stays queued */
 	hs_ep->target_frame = TARGET_FRAME_INITIAL;
+	hs_ep->desc_used = 0;
+	hs_ep->desc_wait = NULL;
+	dwc2_hsotg_complete_request(hsotg, hs_ep, get_ep_head(hs_ep), -EXDEV);
+
 	hs_ep->next_desc = 0;
 	hs_ep->compl_desc = 0;
 }
@@ -4214,6 +4239,8 @@ static int dwc2_hsotg_ep_enable(struct usb_ep *ep,
 		hs_ep->target_frame = TARGET_FRAME_INITIAL;
 		hs_ep->next_desc = 0;
 		hs_ep->compl_desc = 0;
+		hs_ep->desc_used = 0;
+		hs_ep->desc_wait = NULL;
 		if (dir_in) {
 			hs_ep->periodic = 1;
 			mask = dwc2_readl(hsotg, DIEPMSK);
