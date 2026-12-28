@@ -279,8 +279,10 @@ static void __stmmac_disable_all_queues(struct stmmac_priv *priv)
 			continue;
 		}
 
-		if (queue < rx_queues_cnt)
+		if (queue < rx_queues_cnt) {
 			napi_disable(&ch->rx_napi);
+			hrtimer_cancel(&ch->rx_refill_timer);
+		}
 		if (queue < tx_queues_cnt)
 			napi_disable(&ch->tx_napi);
 	}
@@ -5233,6 +5235,17 @@ static inline void stmmac_rx_refill(struct stmmac_priv *priv, u32 queue)
 	stmmac_enable_dma_reception(priv, priv->ioaddr, queue);
 }
 
+/* No RX interrupt follows an empty ring: poll again once memory may be back */
+static enum hrtimer_restart stmmac_rx_refill_timer(struct hrtimer *t)
+{
+	struct stmmac_channel *ch = container_of(t, struct stmmac_channel,
+						 rx_refill_timer);
+
+	napi_schedule(&ch->rx_napi);
+
+	return HRTIMER_NORESTART;
+}
+
 static unsigned int stmmac_rx_buf1_len(struct stmmac_priv *priv,
 				       struct dma_desc *p,
 				       int status, unsigned int len)
@@ -6141,6 +6154,9 @@ next:
 	stmmac_finalize_xdp_rx(priv, xdp_status);
 
 	stmmac_rx_refill(priv, queue);
+	if (stmmac_rx_dirty(priv, queue))
+		hrtimer_start(&ch->rx_refill_timer, ms_to_ktime(10),
+			      HRTIMER_MODE_REL);
 
 	u64_stats_update_begin(&rxq_stats->napi_syncp);
 	u64_stats_add(&rxq_stats->napi.rx_packets, rx_packets);
@@ -7759,6 +7775,8 @@ static void stmmac_napi_add(struct net_device *dev)
 
 		if (queue < priv->plat->rx_queues_to_use) {
 			netif_napi_add(dev, &ch->rx_napi, stmmac_napi_poll_rx);
+			hrtimer_setup(&ch->rx_refill_timer, stmmac_rx_refill_timer,
+				      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 		}
 		if (queue < priv->plat->tx_queues_to_use) {
 			netif_napi_add_tx(dev, &ch->tx_napi,
