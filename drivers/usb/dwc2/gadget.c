@@ -1442,6 +1442,10 @@ static int dwc2_hsotg_ep_queue(struct usb_ep *ep, struct usb_request *req,
 	 * than descriptor limits.
 	 */
 	if (using_desc_dma(hs) && hs_ep->isochronous) {
+		/* A descriptor is one microframe: it takes a single buffer */
+		if (req->num_sgs > 1)
+			return -EINVAL;
+
 		maxsize = dwc2_gadget_get_desc_params(hs_ep, &mask);
 		if (hs_ep->dir_in && req->length > maxsize) {
 			dev_err(hs->dev, "wrong length %d (maxsize=%d)\n",
@@ -4679,7 +4683,6 @@ static int dwc2_hsotg_udc_start(struct usb_gadget *gadget,
 	hsotg->enabled = 0;
 	spin_unlock_irqrestore(&hsotg->lock, flags);
 
-	gadget->sg_supported = using_desc_dma(hsotg);
 	dev_info(hsotg->dev, "bound driver %s\n", driver->driver.name);
 
 	return 0;
