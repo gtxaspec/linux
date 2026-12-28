@@ -29,6 +29,10 @@ properties:
           - enum:
               - ingenic,t10-otg
               - ingenic,t20-otg
+              - ingenic,t21-otg
+              - ingenic,t23-otg
+              - ingenic,t30-otg
+              - ingenic,t31-otg
               - ingenic,t32-otg
           - const: ingenic,x1830-otg
       - items:
