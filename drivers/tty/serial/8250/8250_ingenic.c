@@ -6,11 +6,13 @@
  * Ingenic SoC UART support
  */
 
+#include <linux/bitops.h>
 #include <linux/clk.h>
 #include <linux/console.h>
 #include <linux/err.h>
 #include <linux/io.h>
 #include <linux/libfdt.h>
+#include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_fdt.h>
@@ -25,6 +27,7 @@
 struct ingenic_uart_config {
 	int tx_loadsz;
 	int fifosize;
+	bool fractional_baud;
 };
 
 struct ingenic_uart_data {
@@ -39,6 +42,20 @@ static const struct of_device_id of_match[];
 
 #define UART_MCR_MDCE	BIT(7)
 #define UART_MCR_FCM	BIT(6)
+
+/*
+ * A bit lasts UMR cycles of the divided clock (0 means 64), one more for each
+ * bit of the frame that has its UACR bit set (the start bit is bit 0).
+ * UMR resets to 16, which is the plain 16x clock.
+ */
+#define UART_UMR		9
+#define UART_UACR		10
+#define UART_UMR_PLAIN		16
+#define UART_UMR_MIN		4
+#define UART_UMR_MAX		31
+#define UART_UACR_SLOTS		12
+#define UART_FRAC_UMR_MASK	GENMASK(7, 0)
+#define UART_FRAC_UACR_SHIFT	8
 
 static struct earlycon_device *early_device;
 
@@ -242,6 +259,101 @@ static u32 ingenic_uart_serial_in(struct uart_port *p, unsigned int offset)
 	return value;
 }
 
+/*
+ * Largest distance, in bits, between the edges a frame has with UMR/UACR set
+ * as given and the edges of a perfect clock at @baud. The unit is 1/uartclk
+ * of a bit, so the scores of different settings can be compared.
+ */
+static u64 ingenic_uart_edge_error(unsigned int clk, unsigned int baud,
+				   unsigned int div, unsigned int umr,
+				   unsigned int ones)
+{
+	u64 worst = 0;
+	unsigned int k;
+
+	for (k = 1; k <= UART_UACR_SLOTS; k++) {
+		u64 cycles = (u64)k * umr +
+			     (k * ones + UART_UACR_SLOTS / 2) / UART_UACR_SLOTS;
+		u64 actual = cycles * div * baud;
+		u64 ideal = (u64)k * clk;
+		u64 err = actual > ideal ? actual - ideal : ideal - actual;
+
+		worst = max(worst, err);
+	}
+
+	return worst;
+}
+
+static unsigned int ingenic_uart_get_divisor(struct uart_port *port,
+					     unsigned int baud,
+					     unsigned int *frac)
+{
+	unsigned int clk = port->uartclk;
+	unsigned int quot = max(DIV_ROUND_CLOSEST(clk, 16 * baud), 1U);
+	u64 plain_err = abs_diff((u64)16 * quot * baud, (u64)clk);
+	u64 bit_twelfths = DIV_ROUND_CLOSEST_ULL((u64)UART_UACR_SLOTS * clk, baud);
+	u64 best = U64_MAX;
+	unsigned int div;
+
+	*frac = UART_UMR_PLAIN;
+
+	/* Keep the plain divisor where it is within 1 % */
+	if (plain_err * 100 <= clk)
+		return quot;
+
+	/*
+	 * A bit takes div * (UMR + ones / 12) clocks. Try each divisor with the
+	 * nearest count, and keep the setting whose edges stay closest to
+	 * those of a perfect clock; the first of equals has the larger UMR.
+	 */
+	for (div = 1; div <= UART_DIV_MAX; div++) {
+		u64 twelfths = DIV_ROUND_CLOSEST_ULL(bit_twelfths, div);
+		unsigned int umr, ones, i, uacr = 0;
+		u64 err;
+
+		if (twelfths < UART_UMR_MIN * UART_UACR_SLOTS)
+			break;
+		if (twelfths >= (UART_UMR_MAX + 1) * UART_UACR_SLOTS)
+			continue;
+
+		umr = (unsigned int)twelfths / UART_UACR_SLOTS;
+		ones = (unsigned int)twelfths % UART_UACR_SLOTS;
+		err = ingenic_uart_edge_error(clk, baud, div, umr, ones);
+		if (err >= best)
+			continue;
+
+		/* Spread the longer bits evenly over the frame */
+		for (i = 0; i < UART_UACR_SLOTS; i++)
+			if (((i + 1) * ones + UART_UACR_SLOTS / 2) / UART_UACR_SLOTS >
+			    (i * ones + UART_UACR_SLOTS / 2) / UART_UACR_SLOTS)
+				uacr |= BIT(i);
+
+		best = err;
+		quot = div;
+		*frac = umr | uacr << UART_FRAC_UACR_SHIFT;
+	}
+
+	return quot;
+}
+
+static void ingenic_uart_set_divisor(struct uart_port *port, unsigned int baud,
+				     unsigned int quot, unsigned int frac)
+{
+	u32 umr = frac & UART_FRAC_UMR_MASK;
+	u32 uacr = frac >> UART_FRAC_UACR_SHIFT;
+	void __iomem *base = port->membase;
+
+	serial8250_do_set_divisor(port, baud, quot);
+
+	if (!umr)
+		umr = UART_UMR_PLAIN;
+
+	if (readl(base + (UART_UMR << port->regshift)) != umr)
+		writel(umr, base + (UART_UMR << port->regshift));
+	if (readl(base + (UART_UACR << port->regshift)) != uacr)
+		writel(uacr, base + (UART_UACR << port->regshift));
+}
+
 static int ingenic_uart_probe(struct platform_device *pdev)
 {
 	struct uart_8250_port uart = {};
@@ -282,6 +394,13 @@ static int ingenic_uart_probe(struct platform_device *pdev)
 
 	uart.port.regshift = 2;
 	uart.port.fifosize = cdata->fifosize;
+
+	if (cdata->fractional_baud) {
+		uart.port.get_divisor = ingenic_uart_get_divisor;
+		uart.port.set_divisor = ingenic_uart_set_divisor;
+		/* Only for its higher baud limit: the magic divisors are not used */
+		uart.port.flags |= UPF_MAGIC_MULTIPLIER;
+	}
 
 	uart.port.membase = devm_ioremap(&pdev->dev, regs->start,
 					 resource_size(regs));
@@ -355,6 +474,7 @@ static const struct ingenic_uart_config jz4780_uart_config = {
 static const struct ingenic_uart_config x1000_uart_config = {
 	.tx_loadsz = 32,
 	.fifosize = 64,
+	.fractional_baud = true,
 };
 
 static const struct of_device_id of_match[] = {
