@@ -510,7 +510,44 @@ static int t10_usb_phy_init(struct phy *phy)
 	return 0;
 }
 
+/*
+ * No ID or VBUS pin of a T21, T23, T30 or T31 board tells the controller
+ * that it is a device, and without a valid B session the driver does not
+ * set the core up again after a bus reset. As the T32: the OTG mode off
+ * and VBUS valid forced in both registers. The host keeps what the PHY
+ * was set up with.
+ */
+static int t21_usb_phy_set_mode(struct phy *phy, enum phy_mode mode,
+				int submode)
+{
+	struct ingenic_usb_phy *priv = phy_get_drvdata(phy);
+	u32 mask = USBPCR_USB_MODE | USBPCR_VBUSVLDEXT |
+		   USBPCR_VBUSVLDEXTSEL | USBPCR_OTG_DISABLE;
+	int err;
+
+	if (mode != PHY_MODE_USB_DEVICE)
+		return 0;
+
+	err = regmap_update_bits(priv->regmap, REG_USBPCR_OFFSET, mask,
+				 USBPCR_VBUSVLDEXT | USBPCR_VBUSVLDEXTSEL |
+				 USBPCR_OTG_DISABLE);
+	if (err)
+		return err;
+
+	return regmap_set_bits(priv->regmap, REG_USBPCR1_OFFSET,
+			       USBPCR1_BVLD_REG);
+}
+
 static const struct phy_ops t21_usb_phy_ops = {
+	.init		= t21_usb_phy_init,
+	.exit		= ingenic_usb_phy_exit,
+	.power_on	= ingenic_usb_phy_power_on,
+	.power_off	= ingenic_usb_phy_power_off,
+	.set_mode	= t21_usb_phy_set_mode,
+	.owner		= THIS_MODULE,
+};
+
+static const struct phy_ops a1_usb_phy_ops = {
 	.init		= t21_usb_phy_init,
 	.exit		= ingenic_usb_phy_exit,
 	.power_on	= ingenic_usb_phy_power_on,
@@ -627,7 +664,7 @@ static const struct ingenic_soc_info t21_soc_info = {
 
 static const struct ingenic_soc_info a1_soc_info = {
 	.usb_phy_setup = a1_usb_phy_setup,
-	.ops = &t21_usb_phy_ops,
+	.ops = &a1_usb_phy_ops,
 	.cpm_window = true,
 };
 
