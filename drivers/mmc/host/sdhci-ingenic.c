@@ -6,6 +6,7 @@
  */
 
 #include <linux/clk.h>
+#include <linux/dma-mapping.h>
 #include <linux/err.h>
 #include <linux/mmc/host.h>
 #include <linux/module.h>
@@ -14,6 +15,7 @@
 #include <linux/pinctrl/consumer.h>
 #include <linux/pinctrl/devinfo.h>
 #include <linux/platform_device.h>
+#include <linux/sizes.h>
 
 #include "sdhci-pltfm.h"
 
@@ -142,12 +144,42 @@ static void sdhci_ingenic_set_power(struct sdhci_host *host, unsigned char mode,
 		sdhci_ingenic_park_pads(host, false);
 }
 
+static bool sdhci_ingenic_adma_ok(dma_addr_t addr, int len)
+{
+	return (addr | (SZ_128M - 1)) == ((addr + len - 1) | (SZ_128M - 1));
+}
+
+/*
+ * The ADMA address does not carry across a 128 MiB boundary: the bytes past
+ * it are moved to the start of the window instead. Split the descriptor.
+ */
+static void sdhci_ingenic_adma_write_desc(struct sdhci_host *host, void **desc,
+					  dma_addr_t addr, int len,
+					  unsigned int cmd)
+{
+	int tmplen, offset;
+
+	if (likely(!len || sdhci_ingenic_adma_ok(addr, len))) {
+		sdhci_adma_write_desc(host, desc, addr, len, cmd);
+		return;
+	}
+
+	offset = addr & (SZ_128M - 1);
+	tmplen = SZ_128M - offset;
+	sdhci_adma_write_desc(host, desc, addr, tmplen, cmd);
+
+	addr += tmplen;
+	len -= tmplen;
+	sdhci_adma_write_desc(host, desc, addr, len, cmd);
+}
+
 static const struct sdhci_ops sdhci_ingenic_ops = {
 	.set_clock = sdhci_ingenic_set_clock,
 	.set_power = sdhci_ingenic_set_power,
 	.get_max_clock = sdhci_ingenic_get_max_clock,
 	.set_bus_width = sdhci_set_bus_width,
 	.reset = sdhci_reset,
+	.adma_write_desc = sdhci_ingenic_adma_write_desc,
 	.set_uhs_signaling = sdhci_set_uhs_signaling,
 };
 
@@ -169,11 +201,16 @@ static int sdhci_ingenic_probe(struct platform_device *pdev)
 	struct sdhci_pltfm_host *pltfm_host;
 	struct sdhci_ingenic *priv;
 	struct sdhci_host *host;
+	u32 extra;
 	int ret;
 
 	host = sdhci_pltfm_init(pdev, &sdhci_ingenic_pdata, sizeof(*priv));
 	if (IS_ERR(host))
 		return PTR_ERR(host);
+
+	/* one more descriptor for each 128 MiB boundary of the RAM */
+	extra = DIV_ROUND_UP_ULL(dma_get_required_mask(dev), SZ_128M);
+	host->adma_table_cnt += min_t(u32, extra, SDHCI_MAX_SEGS);
 
 	pltfm_host = sdhci_priv(host);
 	priv = sdhci_pltfm_priv(pltfm_host);
