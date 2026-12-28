@@ -949,6 +949,19 @@ static void prefetch_cache_inv(unsigned long addr, unsigned long size)
 		protected_writeback_scache_line(addr0);
 }
 
+/*
+ * On XBurst a line that was filled while a device wrote the buffer is still
+ * returned by the caches for some time after it has been invalidated: SYNC
+ * does not wait for that, an uncached load does.
+ */
+static inline void r4k_dma_inv_done(void)
+{
+	if (current_cpu_type() == CPU_XBURST)
+		fast_iob();
+	else
+		__sync();
+}
+
 static void r4k_dma_cache_inv(unsigned long addr, unsigned long size)
 {
 	/* Catch bad driver code */
@@ -978,7 +991,7 @@ static void r4k_dma_cache_inv(unsigned long addr, unsigned long size)
 			blast_inv_scache_range(addr, addr + size);
 		}
 		preempt_enable();
-		__sync();
+		r4k_dma_inv_done();
 		return;
 	}
 
@@ -987,7 +1000,7 @@ static void r4k_dma_cache_inv(unsigned long addr, unsigned long size)
 		if (dma_index_scache) {
 			r4k_blast_scache();
 			preempt_enable();
-			__sync();
+			r4k_dma_inv_done();
 			return;
 		}
 	} else {
@@ -997,7 +1010,7 @@ static void r4k_dma_cache_inv(unsigned long addr, unsigned long size)
 	preempt_enable();
 
 	bc_inv(addr, size);
-	__sync();
+	r4k_dma_inv_done();
 }
 #endif /* CONFIG_DMA_NONCOHERENT */
 
