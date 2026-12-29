@@ -274,7 +274,9 @@ static int uvcg_video_ep_queue(struct uvc_video *video, struct usb_request *req)
 		}
 	}
 
-	atomic_inc(&video->queued);
+	/* A refused request never completes */
+	if (!ret)
+		atomic_inc(&video->queued);
 
 	trace_uvcg_video_queue(req, atomic_read(&video->queued));
 
@@ -454,12 +456,17 @@ static void uvcg_video_hw_submit(struct kthread_work *work)
 	struct uvc_request *ureq;
 	unsigned long flags;
 	struct usb_request *req;
+	struct uvc_buffer *last_buf;
 	int ret = 0;
 
 	while (true) {
 		if (!video->ep->enabled)
 			return;
 		spin_lock_irqsave(&video->req_lock, flags);
+		if (!video->is_enabled) {
+			spin_unlock_irqrestore(&video->req_lock, flags);
+			return;
+		}
 		/*
 		 * Here we check whether any request is available in the ready
 		 * list. If it is, queue it to the ep and add the current
@@ -500,12 +507,31 @@ static void uvcg_video_hw_submit(struct kthread_work *work)
 			 * Put request back in req_free for it to be cleaned
 			 * up later.
 			 */
+			ureq = req->context;
+			last_buf = ureq->last_buf;
+			ureq->last_buf = NULL;
 			list_add_tail(&req->list, &video->req_free);
 			/*
 			 * There is a new free request - wake up the pump.
 			 */
-			queue_work(video->async_wq, &video->pump);
+			if (req->length)
+				queue_work(video->async_wq, &video->pump);
+			spin_unlock_irqrestore(&video->req_lock, flags);
 
+			if (last_buf) {
+				spin_lock_irqsave(&video->queue.irqlock, flags);
+				last_buf->transfer_error = true;
+				uvcg_complete_buffer(&video->queue, last_buf);
+				spin_unlock_irqrestore(&video->queue.irqlock,
+						       flags);
+			}
+
+			/*
+			 * Do not try again here: the endpoint refuses for
+			 * as long as the link is suspended. The pump starts
+			 * this again when it has data.
+			 */
+			return;
 		}
 
 		spin_unlock_irqrestore(&video->req_lock, flags);
@@ -728,6 +754,10 @@ static void uvcg_video_pump(struct work_struct *work)
 			uvcg_queue_cancel(queue, 0);
 			break;
 		}
+
+		/* With nothing in flight no completion will submit this */
+		if (!is_bulk && !atomic_read(&video->queued))
+			kthread_queue_work(video->kworker, &video->hw_submit);
 	}
 	spin_lock_irqsave(&video->req_lock, flags);
 	if (video->is_enabled)
