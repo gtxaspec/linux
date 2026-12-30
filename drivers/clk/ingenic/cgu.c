@@ -618,6 +618,50 @@ static int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
 	return div - 1;
 }
 
+/*
+ * Write a divider, and its follower if it has one (else @fdiv is ignored), and
+ * wait for the change to take effect. The caller holds cgu->lock.
+ */
+static int ingenic_clk_write_div(struct ingenic_cgu *cgu,
+				 const struct ingenic_cgu_clk_info *clk_info,
+				 unsigned int hw_div, unsigned int fdiv)
+{
+	u32 reg, mask = GENMASK(clk_info->div.bits - 1, 0);
+	int ret = 0;
+
+	reg = readl(cgu->base + clk_info->div.reg);
+
+	/* update the divide */
+	reg &= ~(mask << clk_info->div.shift);
+	reg |= hw_div << clk_info->div.shift;
+
+	if (clk_info->div.follower_ratios) {
+		reg &= ~(mask << clk_info->div.follower_shift);
+		reg |= fdiv << clk_info->div.follower_shift;
+	}
+
+	/* clear the stop bit */
+	if (clk_info->div.stop_bit != -1)
+		reg &= ~BIT(clk_info->div.stop_bit);
+
+	/* set the change enable bit */
+	if (clk_info->div.ce_bit != -1)
+		reg |= BIT(clk_info->div.ce_bit);
+
+	/* update the hardware */
+	writel(reg, cgu->base + clk_info->div.reg);
+
+	/* wait for the change to take effect */
+	if (clk_info->div.busy_bit != -1)
+		ret = ingenic_clk_check_stable(cgu, clk_info);
+
+	if (cgu->clear_ce && clk_info->div.ce_bit != -1)
+		writel(reg & ~BIT(clk_info->div.ce_bit),
+		       cgu->base + clk_info->div.reg);
+
+	return ret;
+}
+
 static int
 ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		     unsigned long parent_rate)
@@ -642,8 +686,7 @@ ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		else
 			hw_div = ((div / clk_info->div.div) - 1);
 
-		mask = GENMASK(clk_info->div.bits - 1, 0);
-
+		fdiv = 0;
 		if (clk_info->div.follower_ratios) {
 			fdiv = ingenic_clk_follower_div(clk_info, hw_div + 1,
 							rate);
@@ -652,36 +695,7 @@ ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		}
 
 		spin_lock_irqsave(&cgu->lock, flags);
-		reg = readl(cgu->base + clk_info->div.reg);
-
-		/* update the divide */
-		reg &= ~(mask << clk_info->div.shift);
-		reg |= hw_div << clk_info->div.shift;
-
-		if (clk_info->div.follower_ratios) {
-			reg &= ~(mask << clk_info->div.follower_shift);
-			reg |= fdiv << clk_info->div.follower_shift;
-		}
-
-		/* clear the stop bit */
-		if (clk_info->div.stop_bit != -1)
-			reg &= ~BIT(clk_info->div.stop_bit);
-
-		/* set the change enable bit */
-		if (clk_info->div.ce_bit != -1)
-			reg |= BIT(clk_info->div.ce_bit);
-
-		/* update the hardware */
-		writel(reg, cgu->base + clk_info->div.reg);
-
-		/* wait for the change to take effect */
-		if (clk_info->div.busy_bit != -1)
-			ret = ingenic_clk_check_stable(cgu, clk_info);
-
-		if (cgu->clear_ce && clk_info->div.ce_bit != -1)
-			writel(reg & ~BIT(clk_info->div.ce_bit),
-			       cgu->base + clk_info->div.reg);
-
+		ret = ingenic_clk_write_div(cgu, clk_info, hw_div, fdiv);
 		spin_unlock_irqrestore(&cgu->lock, flags);
 		return ret;
 	}
