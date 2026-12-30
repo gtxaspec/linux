@@ -629,7 +629,8 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 	[T30_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T30_CLK_EXCLK, -1, -1, -1 },
-		.pll = T21_PLL(CGU_REG_APLL),
+		.pll = T21_PLL(CGU_REG_APLL,
+			       .set_bits = t21_pll_set_bits),
 	},
 
 	[T30_CLK_MPLL] = {
@@ -674,7 +675,7 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 
 	[T30_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T30_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -687,8 +688,9 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T30_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T30_CLK_AHB0] = {
@@ -1081,9 +1083,21 @@ static void __init t21_cgu_init(struct device_node *np)
 		ingenic_cgu_register_cpu_pll(cgu, &t21_cpu_pll);
 }
 
+static const struct ingenic_cgu_cpu_pll t30_cpu_pll = {
+	.pll = T30_CLK_APLL,
+	.sclk = T30_CLK_SCLKA,
+	.mux = T30_CLK_CPUMUX,
+	.cpu = T30_CLK_CPU,
+	.park = T30_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t30_cgu_init(struct device_node *np)
 {
-	t21_cgu_setup(np, t30_cgu_clocks, ARRAY_SIZE(t30_cgu_clocks));
+	if (!t21_cgu_setup(np, t30_cgu_clocks, ARRAY_SIZE(t30_cgu_clocks)))
+		ingenic_cgu_register_cpu_pll(cgu, &t30_cpu_pll);
 }
 
 /*
