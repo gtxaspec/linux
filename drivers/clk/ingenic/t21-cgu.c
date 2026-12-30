@@ -183,7 +183,24 @@ static void t21_pll_calc_m_n_od(const struct ingenic_cgu_pll_info *pll_info,
 	*pod = best_od;
 }
 
-#define T21_PLL(_reg)							\
+/* The loop filter range follows the reference after the input divider */
+static u32 t21_pll_set_bits(unsigned long rate, unsigned long parent_rate,
+			    unsigned int n, u32 ctl)
+{
+	unsigned long ref = parent_rate / n;
+	u32 range = 1;
+
+	if (ref >= 27000000)
+		range = 4;
+	else if (ref >= 17000000)
+		range = 3;
+	else if (ref >= 11000000)
+		range = 2;
+
+	return ctl | range << 5;
+}
+
+#define T21_PLL(_reg, ...)						\
 	{								\
 		.reg = _reg,						\
 		.rate_multiplier = 2,					\
@@ -202,6 +219,7 @@ static void t21_pll_calc_m_n_od(const struct ingenic_cgu_pll_info *pll_info,
 		.enable_bit = 0,					\
 		.stable_bit = 3,					\
 		.calc_m_n_od = t21_pll_calc_m_n_od,			\
+		__VA_ARGS__						\
 	}
 
 static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
@@ -216,7 +234,8 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 	[T21_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T21_CLK_EXCLK, -1, -1, -1 },
-		.pll = T21_PLL(CGU_REG_APLL),
+		.pll = T21_PLL(CGU_REG_APLL,
+			       .set_bits = t21_pll_set_bits),
 	},
 
 	[T21_CLK_MPLL] = {
@@ -255,7 +274,7 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 
 	[T21_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T21_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -268,8 +287,9 @@ static const struct ingenic_cgu_clk_info t21_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T21_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T21_CLK_AHB0] = {
@@ -1018,16 +1038,16 @@ static const struct ingenic_cgu_clk_info t30_cgu_clocks[] = {
 
 };
 
-static void __init t21_cgu_setup(struct device_node *np,
-				 const struct ingenic_cgu_clk_info *clocks,
-				 unsigned int num_clocks)
+static int __init t21_cgu_setup(struct device_node *np,
+				const struct ingenic_cgu_clk_info *clocks,
+				unsigned int num_clocks)
 {
 	int retval;
 
 	cgu = ingenic_cgu_new(clocks, num_clocks, np);
 	if (!cgu) {
 		pr_err("%s: failed to initialise CGU\n", __func__);
-		return;
+		return -ENOMEM;
 	}
 
 	/* Divider outputs (CIM MCLK at least) stay off while CE is set */
@@ -1036,15 +1056,29 @@ static void __init t21_cgu_setup(struct device_node *np,
 	retval = ingenic_cgu_register_clocks(cgu);
 	if (retval) {
 		pr_err("%s: failed to register CGU clocks\n", __func__);
-		return;
+		return retval;
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+
+	return 0;
 }
+
+static const struct ingenic_cgu_cpu_pll t21_cpu_pll = {
+	.pll = T21_CLK_APLL,
+	.sclk = T21_CLK_SCLKA,
+	.mux = T21_CLK_CPUMUX,
+	.cpu = T21_CLK_CPU,
+	.park = T21_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
 
 static void __init t21_cgu_init(struct device_node *np)
 {
-	t21_cgu_setup(np, t21_cgu_clocks, ARRAY_SIZE(t21_cgu_clocks));
+	if (!t21_cgu_setup(np, t21_cgu_clocks, ARRAY_SIZE(t21_cgu_clocks)))
+		ingenic_cgu_register_cpu_pll(cgu, &t21_cpu_pll);
 }
 
 static void __init t30_cgu_init(struct device_node *np)
