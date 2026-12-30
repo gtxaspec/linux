@@ -101,6 +101,14 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		/*
+		 * Their reset parent is the CPU PLL, which cannot change while
+		 * another clock selects it.
+		 */
+		assigned-clocks = <&cgu T21_CLK_DIV_I2S>, <&cgu T21_CLK_LCD>;
+		assigned-clock-parents = <&cgu T21_CLK_MPLL>,
+					 <&cgu T21_CLK_MPLL>;
+
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
 			reg = <0xe8 0x4>;
