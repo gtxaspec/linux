@@ -339,6 +339,7 @@ static int cpu_pll_notify(struct notifier_block *nb, unsigned long action,
 void __init ingenic_cgu_register_cpu_pll(struct ingenic_cgu *cgu,
 					 const struct ingenic_cgu_cpu_pll *desc)
 {
+	const struct ingenic_cgu_pll_info *info;
 	int err;
 
 	cgu->cpu_pll = desc;
@@ -346,6 +347,11 @@ void __init ingenic_cgu_register_cpu_pll(struct ingenic_cgu *cgu,
 		goto disable;
 
 	cgu->pll_boot_rate = clk_get_rate(cgu->clocks.clks[desc->pll]);
+
+	info = &cgu->clock_info[desc->pll].pll;
+	cgu->pll_boot_ctl = readl(cgu->base + info->reg);
+	if (info->frac_bits)
+		cgu->pll_boot_frac = readl(cgu->base + info->frac_reg);
 
 	/* a CPU that left the boot rate has to be able to get back to it */
 	if (clk_round_rate(cgu->clocks.clks[desc->pll], cgu->pll_boot_rate) !=

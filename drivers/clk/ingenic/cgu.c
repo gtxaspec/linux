@@ -138,8 +138,38 @@ ingenic_pll_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
 	if (!n)
 		return 0;
 
+	if (pll_info->frac_bits) {
+		u64 frac_m = (u64)m << pll_info->frac_bits;
+
+		frac_m |= readl(cgu->base + pll_info->frac_reg) &
+			  GENMASK(pll_info->frac_bits - 1, 0);
+
+		/*
+		 * Round up: the boot loader truncates the fraction, which
+		 * leaves its rate short of a whole number of hertz.
+		 */
+		return (div_u64((u64)parent_rate * frac_m *
+				pll_info->rate_multiplier, n * od) +
+			GENMASK(pll_info->frac_bits - 1, 0)) >>
+		       pll_info->frac_bits;
+	}
+
 	return div_u64((u64)parent_rate * m * pll_info->rate_multiplier,
 		n * od);
+}
+
+/*
+ * The boot rate of a fractional PLL the CPU may change: not reachable with the
+ * dividers alone, so the boot loader's setting is written back for it.
+ */
+static bool ingenic_pll_is_boot_rate(struct ingenic_clk *ingenic_clk,
+				     unsigned long rate)
+{
+	struct ingenic_cgu *cgu = ingenic_clk->cgu;
+
+	return to_clk_info(ingenic_clk)->pll.frac_bits && cgu->cpu_pll &&
+	       cgu->cpu_pll->pll == ingenic_clk->idx &&
+	       rate == cgu->pll_boot_rate;
 }
 
 static void
@@ -202,6 +232,9 @@ static int ingenic_pll_determine_rate(struct clk_hw *hw,
 		return 0;
 	}
 
+	if (ingenic_pll_is_boot_rate(ingenic_clk, req->rate))
+		return 0;
+
 	req->rate = ingenic_pll_calc(clk_info, req->rate, req->best_parent_rate,
 				     NULL, NULL, NULL);
 
@@ -232,12 +265,13 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	unsigned long rate, flags;
 	unsigned int m, n, od;
 	int ret = 0;
-	u32 ctl, old;
-	bool parked;
+	u32 ctl, old, old_frac = 0;
+	bool parked, boot;
 
+	boot = ingenic_pll_is_boot_rate(ingenic_clk, req_rate);
 	rate = ingenic_pll_calc(clk_info, req_rate, parent_rate,
 			       &m, &n, &od);
-	if (rate != req_rate)
+	if (rate != req_rate && !boot)
 		pr_info("ingenic-cgu: request '%s' rate %luHz, actual %luHz\n",
 			clk_info->name, req_rate, rate);
 
@@ -245,6 +279,8 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	parked = cgu->cpu_parked && cgu->cpu_pll->pll == ingenic_clk->idx;
 	ctl = readl(cgu->base + pll_info->reg);
 	old = ctl;
+	if (pll_info->frac_bits)
+		old_frac = readl(cgu->base + pll_info->frac_reg);
 
 	/*
 	 * A PLL the kernel programs is written the way the vendor kernel does:
@@ -277,6 +313,12 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	if (pll_info->set_bits)
 		ctl = pll_info->set_bits(rate, parent_rate, n, ctl);
 
+	if (boot)
+		ctl = cgu->pll_boot_ctl;
+	if (pll_info->frac_bits)
+		writel(boot ? cgu->pll_boot_frac : 0,
+		       cgu->base + pll_info->frac_reg);
+
 	writel(ctl, cgu->base + pll_info->reg);
 
 	if (pll_info->set_rate_hook)
@@ -302,6 +344,8 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	 */
 	if (ret && parked) {
 		writel(0, cgu->base + pll_info->reg);
+		if (pll_info->frac_bits)
+			writel(old_frac, cgu->base + pll_info->frac_reg);
 		writel(old, cgu->base + pll_info->reg);
 		if (ingenic_pll_check_stable(cgu, pll_info)) {
 			pr_err_ratelimited("ingenic-cgu: '%s' does not lock, CPU left on another PLL\n",

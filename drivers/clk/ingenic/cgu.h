@@ -62,6 +62,8 @@
  * @set_bits: fills in the fields of the control register that @calc_m_n_od has
  *	      no way to pass on, such as a loop filter range, for the rate and
  *	      input divider about to be set; NULL otherwise
+ * @frac_reg: offset of the register holding the fraction of M, if @frac_bits
+ * @frac_bits: the size of that fraction, or 0 if the PLL has none
  */
 struct ingenic_cgu_pll_info {
 	unsigned reg;
@@ -83,6 +85,8 @@ struct ingenic_cgu_pll_info {
 			      unsigned long rate, unsigned long parent_rate);
 	u32 (*set_bits)(unsigned long rate, unsigned long parent_rate,
 			unsigned int n, u32 ctl);
+	unsigned int frac_reg;
+	u8 frac_bits;
 };
 
 /**
@@ -288,6 +292,8 @@ struct ingenic_cgu_cpu_pll {
  * @cpu_pll: the CPU clock path, if the CPU clock may change its PLL
  * @cpu_pll_nb: parks the CPU while that PLL changes
  * @pll_boot_rate: the rate the boot loader set that PLL to
+ * @pll_boot_ctl: its control register as the boot loader left it
+ * @pll_boot_frac: its fraction register, likewise
  * @cpu_parked: the CPU runs from the other PLL while its own is changed
  * @parked_div: the CPU divider before it was parked
  * @parked_rate: the CPU rate before it was parked
@@ -306,6 +312,7 @@ struct ingenic_cgu {
 	const struct ingenic_cgu_cpu_pll *cpu_pll;
 	struct notifier_block cpu_pll_nb;
 	unsigned long pll_boot_rate;
+	u32 pll_boot_ctl, pll_boot_frac;
 	bool cpu_parked;
 	unsigned int parked_div;
 	unsigned long parked_rate;
