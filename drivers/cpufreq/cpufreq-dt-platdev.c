@@ -139,6 +139,7 @@ static const struct of_device_id blocklist[] __initconst = {
 	{ .compatible = "ingenic,t32", },
 	{ .compatible = "ingenic,t33", },
 	{ .compatible = "ingenic,t40", },
+	{ .compatible = "ingenic,t41", },
 
 	{ .compatible = "marvell,armadaxp", },
 
