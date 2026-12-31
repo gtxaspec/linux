@@ -131,6 +131,41 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		/*
+		 * Their parent out of reset is the CPU PLL, which cannot change
+		 * while another clock selects it.
+		 */
+		assigned-clocks = <&cgu T41_CLK_RSA>,
+				  <&cgu T41_CLK_SSISLV>,
+				  <&cgu T41_CLK_LCD>,
+				  <&cgu T41_CLK_MSC0>,
+				  <&cgu T41_CLK_SSI>,
+				  <&cgu T41_CLK_SFC1>,
+				  <&cgu T41_CLK_ISPM>,
+				  <&cgu T41_CLK_LDC>,
+				  <&cgu T41_CLK_ISPS>,
+				  <&cgu T41_CLK_ISPA>,
+				  <&cgu T41_CLK_BT0>,
+				  <&cgu T41_CLK_EL200>,
+				  <&cgu T41_CLK_PWMDIV>,
+				  <&cgu T41_CLK_I2S_MUX>,
+				  <&cgu T41_CLK_I2SR_MUX>;
+		assigned-clock-parents = <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>,
+					 <&cgu T41_CLK_MPLL>;
+
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
 			reg = <0xe8 0x4>;
