@@ -45,17 +45,23 @@ properties:
     minItems: 1
     items:
       - description: TNPU clock
-      - description: SCLKA, a parent of the TNPU clock
-      - description: MPLL, a parent of the TNPU clock
-      - description: VPLL, a parent of the TNPU clock
+      - description: a parent of the TNPU clock
+      - description: a parent of the TNPU clock
+      - description: a parent of the TNPU clock
 
   clock-names:
-    minItems: 1
-    items:
-      - const: tnpu
-      - const: sclka
-      - const: mpll
-      - const: vpll
+    oneOf:
+      - minItems: 1
+        items:
+          - const: tnpu
+          - const: sclka
+          - const: mpll
+          - const: vpll
+      - minItems: 2
+        items:
+          - const: tnpu
+          - const: mpll
+          - const: vpll
 
 required:
   - compatible
