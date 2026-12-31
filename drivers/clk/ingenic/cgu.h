@@ -97,12 +97,15 @@ struct ingenic_cgu_pll_info {
  * @bits: the size of the mux value in bits
  * @choose: for a mux with a divider, a mask of the mux values a rate request
  *          may choose between; 0 keeps the current parent
+ * @low_wins: of chosen parents giving the same rate, take the lowest mux value
+ *            instead of the highest
  */
 struct ingenic_cgu_mux_info {
 	unsigned reg;
 	u8 shift;
 	u8 bits;
 	u8 choose;
+	bool low_wins;
 };
 
 /**

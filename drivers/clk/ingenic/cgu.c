@@ -648,7 +648,7 @@ ingenic_clk_calc_div(struct clk_hw *hw,
 
 /*
  * Take the parent, of those in mux.choose, that divides closest to the
- * requested rate without exceeding it; the highest mux value on a tie.
+ * requested rate without exceeding it; see mux.low_wins for a tie.
  */
 static void ingenic_clk_choose_parent(struct clk_hw *hw,
 				      struct clk_rate_request *req)
@@ -678,7 +678,8 @@ static void ingenic_clk_choose_parent(struct clk_hw *hw,
 				    ingenic_clk_calc_div(hw, clk_info,
 							 parent_rate,
 							 req->rate));
-		if (rate > req->rate || rate < best)
+		if (rate > req->rate || rate < best ||
+		    (rate == best && clk_info->mux.low_wins))
 			continue;
 
 		best = rate;
