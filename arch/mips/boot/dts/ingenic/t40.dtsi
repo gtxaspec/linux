@@ -131,6 +131,37 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		/*
+		 * Their parent out of reset is the CPU PLL, which cannot change
+		 * while another clock selects it.
+		 */
+		assigned-clocks = <&cgu T40_CLK_RSA>,
+				  <&cgu T40_CLK_LCD>,
+				  <&cgu T40_CLK_MSC0>,
+				  <&cgu T40_CLK_SSI>,
+				  <&cgu T40_CLK_ISP>,
+				  <&cgu T40_CLK_CIM0>,
+				  <&cgu T40_CLK_CIM1>,
+				  <&cgu T40_CLK_CIM2>,
+				  <&cgu T40_CLK_BSCALER>,
+				  <&cgu T40_CLK_BT0>,
+				  <&cgu T40_CLK_EL150>,
+				  <&cgu T40_CLK_I2S_MUX>,
+				  <&cgu T40_CLK_I2SR_MUX>;
+		assigned-clock-parents = <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>,
+					 <&cgu T40_CLK_MPLL>;
+
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
 			reg = <0xe8 0x4>;
@@ -515,7 +546,7 @@
 		 * dividers read.
 		 */
 		assigned-clocks = <&cgu T40_CLK_MSC1>;
-		assigned-clock-parents = <&cgu T40_CLK_SCLKA>;
+		assigned-clock-parents = <&cgu T40_CLK_MPLL>;
 
 		status = "disabled";
 	};
