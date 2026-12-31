@@ -11,6 +11,8 @@
 
 #include <linux/bitops.h>
 #include <linux/clk-provider.h>
+#include <linux/init.h>
+#include <linux/notifier.h>
 #include <linux/of.h>
 #include <linux/spinlock.h>
 
@@ -131,6 +133,8 @@ struct ingenic_cgu_div_ratio {
  *                  entry is the first whose @above is below the new rate.
  *                  The field has as many bits as this divider.
  * @follower_ratios: the ratio table, or NULL if there is no second divider
+ * @follows: this divider is the follower of another one and is never written
+ *           on its own
  */
 struct ingenic_cgu_div_info {
 	unsigned reg;
@@ -145,6 +149,7 @@ struct ingenic_cgu_div_info {
 	unsigned int busy_reg;
 	u8 follower_shift;
 	const struct ingenic_cgu_div_ratio *follower_ratios;
+	bool follows;
 };
 
 /**
@@ -252,6 +257,25 @@ struct ingenic_cgu_clk_info {
 };
 
 /**
+ * struct ingenic_cgu_cpu_pll - the CPU clock path of a CPU that may change its PLL
+ * @pll: the PLL the CPU runs from
+ * @sclk: the mux selecting @pll
+ * @mux: the CPU mux, selecting @sclk or @park
+ * @cpu: the CPU divider
+ * @park: the PLL the CPU runs from while @pll is reprogrammed
+ * @status_reg: offset of the clock status register
+ * @mux_stable: bits of it which are all set once @mux has switched, or 0 if
+ *		the switch is not to be waited for
+ *
+ * @pll to @park are indices into the clock table.
+ */
+struct ingenic_cgu_cpu_pll {
+	unsigned int pll, sclk, mux, cpu, park;
+	unsigned int status_reg;
+	u32 mux_stable;
+};
+
+/**
  * struct ingenic_cgu - data about the CGU
  * @np: the device tree node that caused the CGU to be probed
  * @base: the ioremap'ed base address of the CGU registers
@@ -261,6 +285,12 @@ struct ingenic_cgu_clk_info {
  *              clock ID; NULL where the DT does not wire one
  * @lock: lock to be held whilst manipulating CGU registers
  * @clear_ce: clear a divider's change enable bit once the change is done
+ * @cpu_pll: the CPU clock path, if the CPU clock may change its PLL
+ * @cpu_pll_nb: parks the CPU while that PLL changes
+ * @pll_boot_rate: the rate the boot loader set that PLL to
+ * @cpu_parked: the CPU runs from the other PLL while its own is changed
+ * @parked_div: the CPU divider before it was parked
+ * @parked_rate: the CPU rate before it was parked
  */
 struct ingenic_cgu {
 	struct device_node *np;
@@ -272,6 +302,13 @@ struct ingenic_cgu {
 
 	spinlock_t lock;
 	bool clear_ce;
+
+	const struct ingenic_cgu_cpu_pll *cpu_pll;
+	struct notifier_block cpu_pll_nb;
+	unsigned long pll_boot_rate;
+	bool cpu_parked;
+	unsigned int parked_div;
+	unsigned long parked_rate;
 };
 
 /**
@@ -301,6 +338,22 @@ struct ingenic_clk {
 struct ingenic_cgu *
 ingenic_cgu_new(const struct ingenic_cgu_clk_info *clock_info,
 		unsigned num_clocks, struct device_node *np);
+
+int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
+			     unsigned int div, unsigned long rate);
+int ingenic_clk_write_div(struct ingenic_cgu *cgu,
+			  const struct ingenic_cgu_clk_info *clk_info,
+			  unsigned int hw_div, unsigned int fdiv);
+
+void __init ingenic_cgu_register_cpu_pll(struct ingenic_cgu *cgu,
+					 const struct ingenic_cgu_cpu_pll *desc);
+unsigned long ingenic_cgu_cpu_pll_park_rate(struct ingenic_cgu *cgu);
+void ingenic_cgu_cpu_pll_restore(struct ingenic_cgu *cgu);
+bool ingenic_cgu_cpu_pll_can_divide(struct ingenic_cgu *cgu,
+				    unsigned long parent_rate,
+				    unsigned long rate);
+bool ingenic_cgu_cpu_pll_determine_rate(struct ingenic_cgu *cgu,
+					struct clk_rate_request *req);
 
 /**
  * ingenic_cgu_register_clocks() - Registers the clocks

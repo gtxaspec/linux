@@ -232,7 +232,8 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	unsigned long rate, flags;
 	unsigned int m, n, od;
 	int ret = 0;
-	u32 ctl;
+	u32 ctl, old;
+	bool parked;
 
 	rate = ingenic_pll_calc(clk_info, req_rate, parent_rate,
 			       &m, &n, &od);
@@ -241,7 +242,9 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 			clk_info->name, req_rate, rate);
 
 	spin_lock_irqsave(&cgu->lock, flags);
+	parked = cgu->cpu_parked && cgu->cpu_pll->pll == ingenic_clk->idx;
 	ctl = readl(cgu->base + pll_info->reg);
+	old = ctl;
 
 	/*
 	 * A PLL the kernel programs is written the way the vendor kernel does:
@@ -279,9 +282,36 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	if (pll_info->set_rate_hook)
 		pll_info->set_rate_hook(pll_info, rate, parent_rate);
 
-	/* If the PLL is enabled, verify that it's stable */
+	/*
+	 * If the PLL is enabled, verify that it's stable. With the CPU parked
+	 * on another PLL nothing else writes this one (the clock framework
+	 * holds its prepare lock), so wait with interrupts enabled.
+	 */
+	if (parked)
+		spin_unlock_irqrestore(&cgu->lock, flags);
+
 	if (pll_info->enable_bit >= 0 && (ctl & BIT(pll_info->enable_bit)))
 		ret = ingenic_pll_check_stable(cgu, pll_info);
+
+	if (parked)
+		spin_lock_irqsave(&cgu->lock, flags);
+
+	/*
+	 * Without a lock the rate does not change, so no notifier follows: put
+	 * the old setting and the parked CPU back here.
+	 */
+	if (ret && parked) {
+		writel(0, cgu->base + pll_info->reg);
+		writel(old, cgu->base + pll_info->reg);
+		if (ingenic_pll_check_stable(cgu, pll_info)) {
+			pr_err_ratelimited("ingenic-cgu: '%s' does not lock, CPU left on another PLL\n",
+					   clk_info->name);
+		} else {
+			pr_err_ratelimited("ingenic-cgu: '%s' did not lock, restored\n",
+					   clk_info->name);
+			ingenic_cgu_cpu_pll_restore(cgu);
+		}
+	}
 
 	spin_unlock_irqrestore(&cgu->lock, flags);
 
@@ -469,6 +499,11 @@ ingenic_clk_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
 			else
 				div = (div + 1) * clk_info->div.div;
 
+			/* a CPU left parked is not on its parent */
+			if (cgu->cpu_parked &&
+			    ingenic_clk->idx == cgu->cpu_pll->cpu)
+				rate = ingenic_cgu_cpu_pll_park_rate(cgu);
+
 			rate /= div;
 		}
 	} else if (clk_info->type & CGU_CLK_FIXDIV) {
@@ -583,6 +618,16 @@ static int ingenic_clk_determine_rate(struct clk_hw *hw,
 		return 0;
 	}
 
+	if (clk_info->type & CGU_CLK_DIV && clk_info->div.follows) {
+		req->rate = clk_hw_get_rate(hw);
+		return 0;
+	}
+
+	if (ingenic_clk->cgu->cpu_pll &&
+	    ingenic_clk->idx == ingenic_clk->cgu->cpu_pll->cpu &&
+	    ingenic_cgu_cpu_pll_determine_rate(ingenic_clk->cgu, req))
+		return 0;
+
 	if (clk_info->type & CGU_CLK_DIV)
 		div = ingenic_clk_calc_div(hw, clk_info, req->best_parent_rate,
 					   req->rate);
@@ -606,8 +651,8 @@ static inline int ingenic_clk_check_stable(struct ingenic_cgu *cgu,
 				  0, 100 * USEC_PER_MSEC);
 }
 
-static int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
-				    unsigned int div, unsigned long rate)
+int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
+			     unsigned int div, unsigned long rate)
 {
 	const struct ingenic_cgu_div_ratio *r = clk_info->div.follower_ratios;
 
@@ -625,9 +670,9 @@ static int ingenic_clk_follower_div(const struct ingenic_cgu_clk_info *clk_info,
  * Write a divider, and its follower if it has one (else @fdiv is ignored), and
  * wait for the change to take effect. The caller holds cgu->lock.
  */
-static int ingenic_clk_write_div(struct ingenic_cgu *cgu,
-				 const struct ingenic_cgu_clk_info *clk_info,
-				 unsigned int hw_div, unsigned int fdiv)
+int ingenic_clk_write_div(struct ingenic_cgu *cgu,
+			  const struct ingenic_cgu_clk_info *clk_info,
+			  unsigned int hw_div, unsigned int fdiv)
 {
 	u32 reg, mask = GENMASK(clk_info->div.bits - 1, 0);
 	int ret = 0;
@@ -678,6 +723,13 @@ ingenic_clk_set_rate(struct clk_hw *hw, unsigned long req_rate,
 	int ret = 0, fdiv;
 
 	if (clk_info->type & CGU_CLK_DIV) {
+		if (clk_info->div.follows)
+			return 0;
+
+		if (cgu->cpu_pll && ingenic_clk->idx == cgu->cpu_pll->cpu &&
+		    !ingenic_cgu_cpu_pll_can_divide(cgu, parent_rate, req_rate))
+			return 0;
+
 		div = ingenic_clk_calc_div(hw, clk_info, parent_rate, req_rate);
 		rate = DIV_ROUND_UP(parent_rate, div);
 
