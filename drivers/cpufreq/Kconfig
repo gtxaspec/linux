@@ -263,6 +263,18 @@ source "drivers/cpufreq/Kconfig.powerpc"
 endif
 
 if MIPS
+config INGENIC_CPUFREQ
+	bool "Ingenic SoC CPUfreq support"
+	depends on MACH_INGENIC && COMMON_CLK && OF
+	select PM_OPP
+	default y
+	help
+	  CPU frequency scaling for Ingenic SoCs whose CPU may change its
+	  PLL. The operating points are limited to those the board can use,
+	  given the rate its boot loader set.
+
+	  If in doubt, say Y.
+
 config BMIPS_CPUFREQ
 	tristate "BMIPS CPUfreq Driver"
 	help
