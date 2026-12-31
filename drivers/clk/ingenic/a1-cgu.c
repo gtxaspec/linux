@@ -112,13 +112,11 @@ static const s8 a1_pll_od_encoding[8] = {
 	{ _reg, 0, 1, _bits, A1_CDR_CE, A1_CDR_BUSY, A1_CDR_STOP }
 
 /*
- * The boot loader leaves the L2 cache at half the CPU rate, 552 MHz at 1104 MHz,
- * and the vendor kernel never runs it faster than half the CPU rate above
- * 750 MHz or the CPU rate below. Keep the L2 cache from running faster than
- * it does at boot.
+ * The boot loader leaves the L2 cache at half the CPU rate, 552 MHz at 1104 MHz.
+ * Keep it from running faster than that at any CPU rate.
  */
 static const struct ingenic_cgu_div_ratio a1_l2_ratios[] = {
-	{ 750000000, 2 },
+	{ 552000000, 2 },
 	{ 0, 1 },
 };
 
