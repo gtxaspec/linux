@@ -207,13 +207,11 @@ static const struct clk_ops t40_otg_phy_ops = {
 };
 
 /*
- * The boot loader leaves the L2 cache at half the CPU rate, 504 MHz at 1008 MHz,
- * and the vendor kernel never runs it faster than half the CPU rate above
- * 750 MHz or the CPU rate below. Keep the L2 cache from running faster than
- * it does at boot.
+ * The boot loader leaves the L2 cache at half the CPU rate, 504 MHz at 1008 MHz.
+ * Keep it from running faster than that at any CPU rate.
  */
 static const struct ingenic_cgu_div_ratio t40_l2_ratios[] = {
-	{ 750000000, 2 },
+	{ 504000000, 2 },
 	{ 0, 1 },
 };
 
