@@ -68,8 +68,8 @@
 
 /*
  * The PLLs: EXCLK * M / (N * OD0 * OD1), all four fields as they read, with
- * M in bits 31:20, N in 19:14, OD0 in 13:11 and OD1 in 10:8. The boot loader
- * sets them up and the kernel only reads them, see od1_bits.
+ * M in bits 31:20, N in 19:14, OD0 in 13:11 and OD1 in 10:8. The kernel only
+ * reads those without a calc_m_n_od, see od1_bits.
  */
 #define T40_PLL(_reg, ...) {			\
 	.reg = _reg,				\
@@ -108,19 +108,19 @@
 	.bypass_bit = -1,			\
 	.enable_bit = 0,			\
 	.stable_bit = 3,			\
-	.calc_m_n_od = t40_epll_calc,		\
+	.calc_m_n_od = t40_pll_calc,		\
 }
 
 /*
- * The EPLL is the only PLL the kernel programs: the sensor drivers set it to
- * 891 MHz (/24 gives the 37.125 MHz an IMX307 wants) and the boot loader
- * leaves it at 384 MHz. The rates are the vendor kernel's table for the
- * EXCLK, M / N and a post divider that is OD0 here (the vendor's od1) with
- * the second divider at 1; a request takes the highest rate not above it.
+ * The EPLL and the VPLL are the PLLs the kernel programs. The sensor drivers
+ * set the EPLL to 891 MHz (/24 gives the 37.125 MHz an IMX307 wants) and the
+ * boot loader leaves it at 384 MHz. The rates are the vendor kernel's table
+ * for the EXCLK, M / N and a post divider that is OD0 here (the vendor's od1)
+ * with the second divider at 1; a request takes the highest rate not above it.
  */
 static const struct {
 	unsigned int mhz, m, n, od;
-} t40_epll_rates[] = {
+} t40_pll_rates[] = {
 	{ 1800, 150, 1, 2 }, { 1608, 134, 1, 2 }, { 1500, 125, 1, 2 },
 	{ 1404, 117, 1, 2 }, { 1392, 116, 1, 2 }, { 1308, 109, 1, 2 },
 	{ 1296, 108, 1, 2 }, { 1200, 100, 1, 2 }, { 1104, 92, 1, 2 },
@@ -129,18 +129,18 @@ static const struct {
 	{ 384, 32, 1, 2 },
 };
 
-static void t40_epll_calc(const struct ingenic_cgu_pll_info *pll_info,
-			  unsigned long rate, unsigned long parent_rate,
-			  unsigned int *pm, unsigned int *pn, unsigned int *pod)
+static void t40_pll_calc(const struct ingenic_cgu_pll_info *pll_info,
+			 unsigned long rate, unsigned long parent_rate,
+			 unsigned int *pm, unsigned int *pn, unsigned int *pod)
 {
 	int i = 0;
 
-	while (i < ARRAY_SIZE(t40_epll_rates) - 1 &&
-	       rate < t40_epll_rates[i].mhz * 1000000UL)
+	while (i < ARRAY_SIZE(t40_pll_rates) - 1 &&
+	       rate < t40_pll_rates[i].mhz * 1000000UL)
 		i++;
-	*pm = t40_epll_rates[i].m;
-	*pn = t40_epll_rates[i].n;
-	*pod = t40_epll_rates[i].od;
+	*pm = t40_pll_rates[i].m;
+	*pn = t40_pll_rates[i].n;
+	*pod = t40_pll_rates[i].od;
 }
 
 /* OD0 is the divider itself; zero, which no running PLL holds, reads as 8 */
@@ -241,7 +241,7 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 	[T40_CLK_VPLL] = {
 		"vpll", CGU_CLK_PLL,
 		.parents = { T40_CLK_EXCLK, -1, -1, -1 },
-		.pll = T40_PLL(CGU_REG_VPLL),
+		.pll = T40_PLL_SET(CGU_REG_VPLL),
 	},
 
 	[T40_CLK_EPLL] = {
