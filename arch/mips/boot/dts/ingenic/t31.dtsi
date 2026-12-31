@@ -8,9 +8,10 @@
 	compatible = "ingenic,t31";
 
 	/*
-	 * The boot loader runs the CPU from MPLL at 1200 MHz and the CPU
-	 * divider can only go down from there; the L2 cache ratio follows
-	 * from the rate, see the CGU driver.
+	 * The boot loader runs the CPU at the rate of the speed grade, from APLL
+	 * as a rule; points above the boot rate are disabled at run time, as are
+	 * those the clock cannot give. The L2 cache ratio follows from the rate,
+	 * see the CGU driver.
 	 */
 	cpu_opp: opp-table {
 		compatible = "operating-points-v2";
@@ -20,19 +21,79 @@
 			clock-latency-ns = <100000>;
 		};
 
+		opp-348000000 {
+			opp-hz = /bits/ 64 <348000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-378000000 {
+			opp-hz = /bits/ 64 <378000000>;
+			clock-latency-ns = <100000>;
+		};
+
 		opp-400000000 {
 			opp-hz = /bits/ 64 <400000000>;
 			clock-latency-ns = <100000>;
 		};
 
+		opp-464000000 {
+			opp-hz = /bits/ 64 <464000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-504000000 {
+			opp-hz = /bits/ 64 <504000000>;
+			clock-latency-ns = <100000>;
+		};
+
 		opp-600000000 {
 			opp-hz = /bits/ 64 <600000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-696000000 {
+			opp-hz = /bits/ 64 <696000000>;
 			clock-latency-ns = <100000>;
+		};
+
+		opp-756000000 {
+			opp-hz = /bits/ 64 <756000000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-900000000 {
+			opp-hz = /bits/ 64 <900000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1008000000 {
+			opp-hz = /bits/ 64 <1008000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1104000000 {
+			opp-hz = /bits/ 64 <1104000000>;
+			clock-latency-ns = <1000000>;
 		};
 
 		opp-1200000000 {
 			opp-hz = /bits/ 64 <1200000000>;
-			clock-latency-ns = <100000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1392000000 {
+			opp-hz = /bits/ 64 <1392000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1404000000 {
+			opp-hz = /bits/ 64 <1404000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1512000000 {
+			opp-hz = /bits/ 64 <1512000000>;
+			clock-latency-ns = <1000000>;
 		};
 	};
 
