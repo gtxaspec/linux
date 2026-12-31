@@ -747,6 +747,10 @@
 		clocks = <&cgu T31_CLK_EL150>, <&cgu T31_CLK_AHB1>;
 		clock-names = "avpu", "ahb1";
 
+		/* 600 MHz where the MPLL is at 1200 (T31X), else 540 from the VPLL */
+		assigned-clocks = <&cgu T31_CLK_EL150>;
+		assigned-clock-rates = <600000000>;
+
 		status = "disabled";
 	};
 
