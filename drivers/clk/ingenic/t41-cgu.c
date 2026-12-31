@@ -442,7 +442,11 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 	[T41_CLK_EL200] = {
 		"el200", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T41_CLK_SCLKA, T41_CLK_MPLL, T41_CLK_VPLL, -1 },
-		.mux = { CGU_REG_EL200CDR, 30, 2 },
+		/* the chosen PLL may be off while the divider changes */
+		.flags = CLK_OPS_PARENT_ENABLE,
+		.mux = { CGU_REG_EL200CDR, 30, 2,
+			 /* MPLL or VPLL; MPLL on a tie, the VPLL rate may change */
+			 .choose = BIT(1) | BIT(2), .low_wins = true },
 		.div = { CGU_REG_EL200CDR, 0, 1, 4, T41_CDR_CE, T41_CDR_BUSY, T41_CDR_STOP },
 		.gate = { CGU_REG_CLKGR1, 0 },
 	},
