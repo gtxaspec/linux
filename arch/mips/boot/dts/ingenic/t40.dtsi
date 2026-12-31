@@ -157,10 +157,12 @@
 		clock-names = "ext", "rtc";
 
 		/*
-		 * Their parent out of reset is the CPU PLL, which cannot change
-		 * while another clock selects it.
+		 * The VPLL gets the vendor boot loader's rate; ours leaves it
+		 * off. The parent of the others out of reset is the CPU PLL,
+		 * which cannot change while another clock selects it.
 		 */
-		assigned-clocks = <&cgu T40_CLK_RSA>,
+		assigned-clocks = <&cgu T40_CLK_VPLL>,
+				  <&cgu T40_CLK_RSA>,
 				  <&cgu T40_CLK_LCD>,
 				  <&cgu T40_CLK_MSC0>,
 				  <&cgu T40_CLK_SSI>,
@@ -173,7 +175,8 @@
 				  <&cgu T40_CLK_EL150>,
 				  <&cgu T40_CLK_I2S_MUX>,
 				  <&cgu T40_CLK_I2SR_MUX>;
-		assigned-clock-parents = <&cgu T40_CLK_MPLL>,
+		assigned-clock-parents = <0>,
+					 <&cgu T40_CLK_MPLL>,
 					 <&cgu T40_CLK_MPLL>,
 					 <&cgu T40_CLK_MPLL>,
 					 <&cgu T40_CLK_MPLL>,
@@ -186,6 +189,7 @@
 					 <&cgu T40_CLK_MPLL>,
 					 <&cgu T40_CLK_MPLL>,
 					 <&cgu T40_CLK_MPLL>;
+		assigned-clock-rates = <1008000000>;
 
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
