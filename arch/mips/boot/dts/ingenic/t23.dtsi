@@ -101,6 +101,14 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		/* off the CPU PLL, which must be free to change */
+		assigned-clocks = <&cgu T23_CLK_I2S_MUX>, <&cgu T23_CLK_LCD>,
+				  <&cgu T23_CLK_RSA>, <&cgu T23_CLK_SSI>;
+		assigned-clock-parents = <&cgu T23_CLK_MPLL>,
+					 <&cgu T23_CLK_MPLL>,
+					 <&cgu T23_CLK_MPLL>,
+					 <&cgu T23_CLK_MPLL>;
+
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
 			reg = <0xe8 0x4>;
