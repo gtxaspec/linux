@@ -167,10 +167,15 @@
 		 * another clock selects it.
 		 */
 		assigned-clocks = <&cgu T31_CLK_I2S_MUX>, <&cgu T31_CLK_LCD>,
-				  <&cgu T31_CLK_RSA>;
+				  <&cgu T31_CLK_RSA>, <&cgu T31_CLK_VPLL>;
 		assigned-clock-parents = <&cgu T31_CLK_MPLL>,
 					 <&cgu T31_CLK_MPLL>,
 					 <&cgu T31_CLK_MPLL>;
+		/*
+		 * The loader sets 1200. 1080 serves 24 and 27 MHz sensors and
+		 * gives the video encoder 540.
+		 */
+		assigned-clock-rates = <0>, <0>, <0>, <1080000000>;
 
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
