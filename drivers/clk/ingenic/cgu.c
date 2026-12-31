@@ -120,8 +120,8 @@ ingenic_pll_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
 	/* if od_max = 0, od_bits should be 0 and od is fixed to 1. */
 	if (pll_info->od_max == 0)
 		BUG_ON(pll_info->od_bits != 0);
-	else
-		BUG_ON(od == pll_info->od_max);
+	else if (od == pll_info->od_max)
+		return 0; /* no valid divider set: no clock */
 	od++;
 
 	if (pll_info->od1_bits) {
