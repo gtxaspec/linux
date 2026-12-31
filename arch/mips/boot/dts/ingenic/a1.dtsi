@@ -131,6 +131,39 @@
 		clocks = <&exclk>, <&rtclk>, <&hdmi_phy>;
 		clock-names = "ext", "rtc", "hdmiphy";
 
+		/*
+		 * Their parent out of reset is the CPU PLL, which cannot change
+		 * while another clock selects it.
+		 */
+		assigned-clocks = <&cgu A1_CLK_SSI>,
+				  <&cgu A1_CLK_SFC1>,
+				  <&cgu A1_CLK_BT0>,
+				  <&cgu A1_CLK_PWM>,
+				  <&cgu A1_CLK_I2S0T_MUX>,
+				  <&cgu A1_CLK_I2S0R_MUX>,
+				  <&cgu A1_CLK_I2S1T_MUX>,
+				  <&cgu A1_CLK_I2S1R_MUX>,
+				  <&cgu A1_CLK_MAC1>,
+				  <&cgu A1_CLK_MAC1TX>,
+				  <&cgu A1_CLK_IPU>,
+				  <&cgu A1_CLK_VDEV>,
+				  <&cgu A1_CLK_VDEA>,
+				  <&cgu A1_CLK_VDEM>;
+		assigned-clock-parents = <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_EPLL>,
+					 <&cgu A1_CLK_EPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>,
+					 <&cgu A1_CLK_MPLL>;
+
 		mac0_phy_ctrl: mac-phy-ctrl@c8 {
 			compatible = "syscon";
 			reg = <0xc8 0x4>;
