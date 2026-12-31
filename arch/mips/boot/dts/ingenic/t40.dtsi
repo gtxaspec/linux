@@ -8,9 +8,9 @@
 	compatible = "ingenic,t40";
 
 	/*
-	 * The boot loader runs the CPU from APLL at 1008 MHz and the CPU
-	 * divider can only go down from there; the L2 cache ratio follows
-	 * from the rate, see the CGU driver.
+	 * The boot loader runs the CPU from APLL at 912 to 1104 MHz, by
+	 * grade; points above the boot rate are disabled at run time. The
+	 * L2 cache ratio follows from the rate, see the CGU driver.
 	 */
 	cpu_opp: opp-table {
 		compatible = "operating-points-v2";
@@ -31,9 +31,34 @@
 			clock-latency-ns = <100000>;
 		};
 
+		opp-600000000 {
+			opp-hz = /bits/ 64 <600000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-864000000 {
+			opp-hz = /bits/ 64 <864000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-912000000 {
+			opp-hz = /bits/ 64 <912000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1000000000 {
+			opp-hz = /bits/ 64 <1000000000>;
+			clock-latency-ns = <1000000>;
+		};
+
 		opp-1008000000 {
 			opp-hz = /bits/ 64 <1008000000>;
-			clock-latency-ns = <100000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-1104000000 {
+			opp-hz = /bits/ 64 <1104000000>;
+			clock-latency-ns = <1000000>;
 		};
 	};
 
