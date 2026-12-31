@@ -82,7 +82,7 @@
  * M in bits 31:20, N in 19:14, OD0 in 13:11 and OD1 in 10:8. The boot loader
  * sets them up and the kernel only reads them, see od1_bits.
  */
-#define A1_PLL(_reg) {				\
+#define A1_PLL(_reg, ...) {			\
 	.reg = _reg,				\
 	.rate_multiplier = 1,			\
 	.m_shift = 20,				\
@@ -99,6 +99,7 @@
 	.bypass_bit = -1,			\
 	.enable_bit = 0,			\
 	.stable_bit = 3,			\
+	__VA_ARGS__				\
 }
 
 /* OD0 is the divider itself; zero, which no running PLL holds, reads as 8 */
@@ -132,7 +133,8 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 	[A1_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { A1_CLK_EXCLK, -1, -1, -1 },
-		.pll = A1_PLL(CGU_REG_APLL),
+		.pll = A1_PLL(CGU_REG_APLL,
+			      .calc_m_n_od = ingenic_cgu_cpu_pll_calc_m_n_od),
 	},
 
 	[A1_CLK_MPLL] = {
@@ -167,7 +169,7 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 
 	[A1_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { A1_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -180,8 +182,9 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { A1_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[A1_CLK_AHB0] = {
@@ -678,6 +681,17 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 
 static struct ingenic_cgu *cgu;
 
+static const struct ingenic_cgu_cpu_pll a1_cpu_pll = {
+	.pll = A1_CLK_APLL,
+	.sclk = A1_CLK_SCLKA,
+	.mux = A1_CLK_CPUMUX,
+	.cpu = A1_CLK_CPU,
+	.park = A1_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(30, 26),
+};
+
 static void __init a1_cgu_init(struct device_node *np)
 {
 	int retval;
@@ -698,6 +712,7 @@ static void __init a1_cgu_init(struct device_node *np)
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+	ingenic_cgu_register_cpu_pll(cgu, &a1_cpu_pll);
 }
 
 /*
