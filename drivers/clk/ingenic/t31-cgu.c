@@ -681,6 +681,11 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 			.bypass_bit = -1,
 			.enable_bit = 0,
 			.stable_bit = 3,
+			/* the second output divider, 1 in all settings used */
+			.od1_shift = 8,
+			.od1_bits = 3,
+			.od1_direct = true,
+			.calc_m_n_od = ingenic_cgu_cpu_pll_calc_m_n_od,
 		},
 	},
 
@@ -754,7 +759,7 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 
 	[T23_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T23_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -767,8 +772,9 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T23_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T23_CLK_AHB0] = {
@@ -2106,16 +2112,16 @@ static const struct ingenic_cgu_clk_info t33_cgu_clocks[] = {
 	},
 };
 
-static void __init t31_cgu_setup(struct device_node *np,
-				 const struct ingenic_cgu_clk_info *clocks,
-				 unsigned int num_clocks)
+static int __init t31_cgu_setup(struct device_node *np,
+				const struct ingenic_cgu_clk_info *clocks,
+				unsigned int num_clocks)
 {
 	int retval;
 
 	cgu = ingenic_cgu_new(clocks, num_clocks, np);
 	if (!cgu) {
 		pr_err("%s: failed to initialise CGU\n", __func__);
-		return;
+		return -ENOMEM;
 	}
 
 	/* Divider outputs (CIM MCLK at least) stay off while CE is set */
@@ -2124,10 +2130,12 @@ static void __init t31_cgu_setup(struct device_node *np,
 	retval = ingenic_cgu_register_clocks(cgu);
 	if (retval) {
 		pr_err("%s: failed to register CGU clocks\n", __func__);
-		return;
+		return retval;
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+
+	return 0;
 }
 
 static void __init t31_cgu_init(struct device_node *np)
@@ -2135,9 +2143,21 @@ static void __init t31_cgu_init(struct device_node *np)
 	t31_cgu_setup(np, t31_cgu_clocks, ARRAY_SIZE(t31_cgu_clocks));
 }
 
+static const struct ingenic_cgu_cpu_pll t23_cpu_pll = {
+	.pll = T23_CLK_APLL,
+	.sclk = T23_CLK_SCLKA,
+	.mux = T23_CLK_CPUMUX,
+	.cpu = T23_CLK_CPU,
+	.park = T23_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t23_cgu_init(struct device_node *np)
 {
-	t31_cgu_setup(np, t23_cgu_clocks, ARRAY_SIZE(t23_cgu_clocks));
+	if (!t31_cgu_setup(np, t23_cgu_clocks, ARRAY_SIZE(t23_cgu_clocks)))
+		ingenic_cgu_register_cpu_pll(cgu, &t23_cpu_pll);
 }
 
 /*
