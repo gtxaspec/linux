@@ -352,6 +352,11 @@ int ingenic_clk_write_div(struct ingenic_cgu *cgu,
 			  const struct ingenic_cgu_clk_info *clk_info,
 			  unsigned int hw_div, unsigned int fdiv);
 
+void ingenic_cgu_cpu_pll_calc_m_n_od(const struct ingenic_cgu_pll_info *pll_info,
+				     unsigned long rate,
+				     unsigned long parent_rate,
+				     unsigned int *m, unsigned int *n,
+				     unsigned int *od);
 void __init ingenic_cgu_register_cpu_pll(struct ingenic_cgu *cgu,
 					 const struct ingenic_cgu_cpu_pll *desc);
 unsigned long ingenic_cgu_cpu_pll_park_rate(struct ingenic_cgu *cgu);

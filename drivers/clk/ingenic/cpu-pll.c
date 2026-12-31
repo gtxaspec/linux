@@ -18,12 +18,46 @@
 #include <linux/notifier.h>
 #include <linux/printk.h>
 #include <linux/spinlock.h>
+#include <linux/units.h>
 
 #include "cgu.h"
 
 static struct clk_hw *cpu_pll_hw(struct ingenic_cgu *cgu, unsigned int idx)
 {
 	return __clk_get_hw(cgu->clocks.clks[idx]);
+}
+
+/*
+ * Settings for PLLs that give EXCLK * M / (N * OD) from a 24 MHz EXCLK, in
+ * rising order: a request takes the highest rate not above it.
+ */
+static const struct {
+	u16 mhz, m;
+	u8 n, od;
+} cpu_pll_rates[] = {
+	{  600,  75, 1, 3 }, {  750, 125, 1, 4 }, {  864,  72, 1, 2 },
+	{  900,  75, 1, 2 }, {  912,  76, 1, 2 }, {  936, 234, 3, 2 },
+	{  950, 475, 3, 4 }, { 1000, 125, 1, 3 }, { 1008,  84, 1, 2 },
+	{ 1104,  92, 1, 2 }, { 1188, 297, 3, 2 }, { 1200, 100, 1, 2 },
+	{ 1392, 116, 1, 2 }, { 1400, 350, 3, 2 }, { 1404, 117, 1, 2 },
+	{ 1500, 125, 1, 2 }, { 1512, 126, 1, 2 },
+};
+
+void ingenic_cgu_cpu_pll_calc_m_n_od(const struct ingenic_cgu_pll_info *pll_info,
+				     unsigned long rate,
+				     unsigned long parent_rate,
+				     unsigned int *m, unsigned int *n,
+				     unsigned int *od)
+{
+	unsigned int i;
+
+	for (i = ARRAY_SIZE(cpu_pll_rates) - 1; i; i--)
+		if (cpu_pll_rates[i].mhz * HZ_PER_MHZ <= rate)
+			break;
+
+	*m = cpu_pll_rates[i].m;
+	*n = cpu_pll_rates[i].n;
+	*od = cpu_pll_rates[i].od;
 }
 
 unsigned long ingenic_cgu_cpu_pll_park_rate(struct ingenic_cgu *cgu)
