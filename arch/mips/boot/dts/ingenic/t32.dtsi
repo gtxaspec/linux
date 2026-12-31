@@ -784,9 +784,8 @@
 		interrupt-parent = <&intc>;
 		interrupts = <0>;
 
-		clocks = <&cgu T32_CLK_TNPU>, <&cgu T32_CLK_SCLKA>,
-			 <&cgu T32_CLK_MPLL>, <&cgu T32_CLK_VPLL>;
-		clock-names = "tnpu", "sclka", "mpll", "vpll";
+		clocks = <&cgu T32_CLK_TNPU>, <&cgu T32_CLK_MPLL>, <&cgu T32_CLK_VPLL>;
+		clock-names = "tnpu", "mpll", "vpll";
 
 		status = "disabled";
 	};
