@@ -95,11 +95,14 @@ struct ingenic_cgu_pll_info {
  * @shift: number of bits to shift the mux value by (ie. the index of
  *         the lowest bit of the mux value within its control register)
  * @bits: the size of the mux value in bits
+ * @choose: for a mux with a divider, a mask of the mux values a rate request
+ *          may choose between; 0 keeps the current parent
  */
 struct ingenic_cgu_mux_info {
 	unsigned reg;
 	u8 shift;
 	u8 bits;
+	u8 choose;
 };
 
 /**
@@ -364,6 +367,7 @@ void ingenic_cgu_cpu_pll_restore(struct ingenic_cgu *cgu);
 bool ingenic_cgu_cpu_pll_can_divide(struct ingenic_cgu *cgu,
 				    unsigned long parent_rate,
 				    unsigned long rate);
+bool ingenic_cgu_cpu_pll_moved(struct ingenic_cgu *cgu, int parent);
 bool ingenic_cgu_cpu_pll_determine_rate(struct ingenic_cgu *cgu,
 					struct clk_rate_request *req);
 

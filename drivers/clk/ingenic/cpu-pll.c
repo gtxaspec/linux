@@ -238,6 +238,18 @@ static unsigned int cpu_pll_exact_div(unsigned long parent_rate,
 }
 
 /*
+ * Whether @parent is fed by the CPU PLL while that is away from the boot rate.
+ * A clock put on it then would keep it there.
+ */
+bool ingenic_cgu_cpu_pll_moved(struct ingenic_cgu *cgu, int parent)
+{
+	const struct ingenic_cgu_cpu_pll *desc = cgu->cpu_pll;
+
+	return desc && (parent == desc->sclk || parent == desc->pll) &&
+	       clk_hw_get_rate(cpu_pll_hw(cgu, desc->pll)) != cgu->pll_boot_rate;
+}
+
+/*
  * The first clock other than the CPU's that runs from the CPU PLL, or NULL;
  * with @prepared_only, of those in use.
  */

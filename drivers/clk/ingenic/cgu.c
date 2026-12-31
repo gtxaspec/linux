@@ -646,6 +646,47 @@ ingenic_clk_calc_div(struct clk_hw *hw,
 	return div;
 }
 
+/*
+ * Take the parent, of those in mux.choose, that divides closest to the
+ * requested rate without exceeding it; the highest mux value on a tie.
+ */
+static void ingenic_clk_choose_parent(struct clk_hw *hw,
+				      struct clk_rate_request *req)
+{
+	struct ingenic_clk *ingenic_clk = to_ingenic_clk(hw);
+	const struct ingenic_cgu_clk_info *clk_info = to_clk_info(ingenic_clk);
+	unsigned long parent_rate, rate, best = 0;
+	unsigned int i, idx = 0;
+	struct clk_hw *parent;
+
+	/* CLK_SET_PARENT_GATE: the parent of a running clock stays */
+	if (clk_hw_is_prepared(hw))
+		return;
+
+	for (i = 0; i < 1U << clk_info->mux.bits; i++) {
+		if (clk_info->parents[i] == -1)
+			continue;
+
+		parent = clk_hw_get_parent_by_index(hw, idx++);
+		if (!parent || !(clk_info->mux.choose & BIT(i)) ||
+		    ingenic_cgu_cpu_pll_moved(ingenic_clk->cgu,
+					      clk_info->parents[i]))
+			continue;
+
+		parent_rate = clk_hw_get_rate(parent);
+		rate = DIV_ROUND_UP(parent_rate,
+				    ingenic_clk_calc_div(hw, clk_info,
+							 parent_rate,
+							 req->rate));
+		if (rate > req->rate || rate < best)
+			continue;
+
+		best = rate;
+		req->best_parent_hw = parent;
+		req->best_parent_rate = parent_rate;
+	}
+}
+
 static int ingenic_clk_determine_rate(struct clk_hw *hw,
 				      struct clk_rate_request *req)
 {
@@ -671,6 +712,9 @@ static int ingenic_clk_determine_rate(struct clk_hw *hw,
 	    ingenic_clk->idx == ingenic_clk->cgu->cpu_pll->cpu &&
 	    ingenic_cgu_cpu_pll_determine_rate(ingenic_clk->cgu, req))
 		return 0;
+
+	if (clk_info->mux.choose)
+		ingenic_clk_choose_parent(hw, req);
 
 	if (clk_info->type & CGU_CLK_DIV)
 		div = ingenic_clk_calc_div(hw, clk_info, req->best_parent_rate,
