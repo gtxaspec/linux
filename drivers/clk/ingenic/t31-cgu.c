@@ -895,7 +895,8 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 	[T23_CLK_CIM] = {
 		"cim", CGU_CLK_MUX | CGU_CLK_DIV,
 		.parents = { T23_CLK_SCLKA, T23_CLK_MPLL, T23_CLK_VPLL, -1 },
-		.mux = { CGU_REG_CIMCDR, 30, 2 },
+		/* not the VPLL: the mux did not take it on a T23N */
+		.mux = { CGU_REG_CIMCDR, 30, 2, .choose = BIT(0) | BIT(1) },
 		.div = { CGU_REG_CIMCDR, 0, 1, 8, 29, 28, 27 },
 	},
 
