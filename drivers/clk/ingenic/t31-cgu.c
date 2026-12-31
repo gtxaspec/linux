@@ -420,7 +420,11 @@ static const struct ingenic_cgu_clk_info t31_cgu_clocks[] = {
 		"el150", CGU_CLK_MUX | CGU_CLK_DIV | CGU_CLK_GATE,
 		.parents = { T31_CLK_SCLKA, T31_CLK_MPLL,
 			     T31_CLK_VPLL, -1 },
-		.mux = { CGU_REG_EL150CDR, 30, 2 },
+		/* the chosen PLL may be off while the divider changes */
+		.flags = CLK_OPS_PARENT_ENABLE,
+		.mux = { CGU_REG_EL150CDR, 30, 2,
+			 /* MPLL or VPLL; MPLL on a tie, the VPLL rate may change */
+			 .choose = BIT(1) | BIT(2), .low_wins = true },
 		.div = { CGU_REG_EL150CDR, 0, 1, 4, 29, 28, 27 },
 		.gate = { CGU_REG_CLKGR1, 0 },
 	},
