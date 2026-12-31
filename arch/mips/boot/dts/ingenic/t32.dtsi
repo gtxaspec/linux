@@ -100,6 +100,33 @@
 		clocks = <&exclk>, <&rtclk>;
 		clock-names = "ext", "rtc";
 
+		/*
+		 * Their parent out of reset is the CPU PLL, which cannot change
+		 * while another clock selects it.
+		 */
+		assigned-clocks = <&cgu T32_CLK_RSA>,
+				  <&cgu T32_CLK_PWM>,
+				  <&cgu T32_CLK_SSISLV>,
+				  <&cgu T32_CLK_LCD>,
+				  <&cgu T32_CLK_LDC>,
+				  <&cgu T32_CLK_I2S_MUX>,
+				  <&cgu T32_CLK_SSI>,
+				  <&cgu T32_CLK_ISPS>,
+				  <&cgu T32_CLK_ISPA>,
+				  <&cgu T32_CLK_TNPU>,
+				  <&cgu T32_CLK_SFC1_PRE>;
+		assigned-clock-parents = <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>,
+					 <&cgu T32_CLK_MPLL>;
+
 		mac_phy_ctrl: mac-phy-ctrl@e8 {
 			compatible = "syscon";
 			reg = <0xe8 0x4>;
