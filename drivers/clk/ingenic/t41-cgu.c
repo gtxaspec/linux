@@ -631,7 +631,11 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		.gate = { CGU_REG_CLKGR1, 1 },
 	},
 
-	/* the I2S sources: playback in I2STCDR, capture in I2SRCDR */
+	/*
+	 * The I2S sources: playback in I2STCDR, capture in I2SRCDR. The mux
+	 * field of I2SRCDR reads 0 whatever is written; capture follows the one
+	 * in I2STCDR.
+	 */
 
 	[T41_CLK_I2S_MUX] = {
 		"i2s_mux", CGU_CLK_MUX,
@@ -642,7 +646,7 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 	[T41_CLK_I2SR_MUX] = {
 		"i2sr_mux", CGU_CLK_MUX,
 		.parents = { T41_CLK_SCLKA, T41_CLK_MPLL, T41_CLK_VPLL, -1 },
-		.mux = { CGU_REG_I2SRCDR, I2SCDR_PCS_SHIFT, 2 },
+		.mux = { CGU_REG_I2STCDR, I2SCDR_PCS_SHIFT, 2 },
 	},
 
 	[T41_CLK_DIV_I2ST] = {
