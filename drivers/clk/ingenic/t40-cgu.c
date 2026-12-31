@@ -71,7 +71,7 @@
  * M in bits 31:20, N in 19:14, OD0 in 13:11 and OD1 in 10:8. The boot loader
  * sets them up and the kernel only reads them, see od1_bits.
  */
-#define T40_PLL(_reg) {				\
+#define T40_PLL(_reg, ...) {			\
 	.reg = _reg,				\
 	.rate_multiplier = 1,			\
 	.m_shift = 20,				\
@@ -88,6 +88,7 @@
 	.bypass_bit = -1,			\
 	.enable_bit = 0,			\
 	.stable_bit = 3,			\
+	__VA_ARGS__				\
 }
 
 #define T40_PLL_SET(_reg) {			\
@@ -227,7 +228,8 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 	[T40_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T40_CLK_EXCLK, -1, -1, -1 },
-		.pll = T40_PLL(CGU_REG_APLL),
+		.pll = T40_PLL(CGU_REG_APLL,
+			      .calc_m_n_od = ingenic_cgu_cpu_pll_calc_m_n_od),
 	},
 
 	[T40_CLK_MPLL] = {
@@ -262,7 +264,7 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 
 	[T40_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T40_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -275,8 +277,9 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T40_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T40_CLK_AHB0] = {
@@ -684,6 +687,17 @@ static const struct ingenic_cgu_clk_info t40_cgu_clocks[] = {
 
 static struct ingenic_cgu *cgu;
 
+static const struct ingenic_cgu_cpu_pll t40_cpu_pll = {
+	.pll = T40_CLK_APLL,
+	.sclk = T40_CLK_SCLKA,
+	.mux = T40_CLK_CPUMUX,
+	.cpu = T40_CLK_CPU,
+	.park = T40_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t40_cgu_init(struct device_node *np)
 {
 	int retval;
@@ -704,6 +718,7 @@ static void __init t40_cgu_init(struct device_node *np)
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+	ingenic_cgu_register_cpu_pll(cgu, &t40_cpu_pll);
 }
 
 /*
