@@ -8,6 +8,7 @@
 #include <linux/clk-provider.h>
 #include <linux/io.h>
 #include <linux/of.h>
+#include <linux/units.h>
 
 #include <dt-bindings/clock/ingenic,t41-cgu.h>
 
@@ -72,7 +73,7 @@
  * bits 28:20, N in 19:14, OD0 in 13:11 and OD1 in 10:7. The boot loader
  * sets them up and the kernel only reads them, see od1_bits.
  */
-#define T41_PLL(_reg) {				\
+#define T41_PLL(_reg, ...) {			\
 	.reg = _reg,				\
 	.rate_multiplier = 2,			\
 	.m_shift = 20,				\
@@ -90,6 +91,7 @@
 	.bypass_bit = -1,			\
 	.enable_bit = 0,			\
 	.stable_bit = 3,			\
+	__VA_ARGS__				\
 }
 
 /* bits within the OPCR register */
@@ -172,6 +174,55 @@ static const struct ingenic_cgu_div_ratio t41_l2_ratios[] = {
 	{ 0, 1 },
 };
 
+/*
+ * APLL settings for the rates the CPU may use, from a 24 MHz EXCLK, in rising
+ * order. OD0 and OD1 are the register fields and range is the loop filter
+ * field in bits 6:4.
+ */
+static const struct t41_apll_rate {
+	u16 mhz, m;
+	u8 n, od0, od1, range;
+} t41_apll_rates[] = {
+	{  600,  75, 1, 1, 2, 3 }, {  700, 175, 2, 1, 2, 2 },
+	{  864,  72, 1, 1, 1, 3 }, {  900,  75, 1, 1, 1, 3 },
+	{ 1008,  84, 1, 1, 1, 3 }, { 1104,  92, 1, 1, 1, 3 },
+	{ 1188,  99, 1, 1, 1, 3 }, { 1200, 100, 1, 1, 1, 3 },
+	{ 1300, 325, 3, 1, 1, 1 },
+};
+
+/* the highest rate not above @rate */
+static const struct t41_apll_rate *t41_apll_rate(unsigned long rate)
+{
+	unsigned int i;
+
+	for (i = ARRAY_SIZE(t41_apll_rates) - 1; i; i--)
+		if (t41_apll_rates[i].mhz * HZ_PER_MHZ <= rate)
+			break;
+
+	return &t41_apll_rates[i];
+}
+
+static void t41_apll_calc(const struct ingenic_cgu_pll_info *pll_info,
+			  unsigned long rate, unsigned long parent_rate,
+			  unsigned int *m, unsigned int *n, unsigned int *od)
+{
+	const struct t41_apll_rate *r = t41_apll_rate(rate);
+
+	*m = r->m;
+	*n = r->n;
+	*od = (1 << r->od0) * (r->od1 + 1);
+}
+
+static u32 t41_apll_bits(unsigned long rate, unsigned long parent_rate,
+			 unsigned int n, u32 ctl)
+{
+	const struct t41_apll_rate *r = t41_apll_rate(rate);
+
+	ctl &= ~(GENMASK(13, 4));
+
+	return ctl | r->od0 << 11 | r->od1 << 7 | r->range << 4;
+}
+
 static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 	[T41_CLK_EXCLK] = {
 		"ext", CGU_CLK_EXT,
@@ -184,7 +235,9 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 	[T41_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T41_CLK_EXCLK, -1, -1, -1 },
-		.pll = T41_PLL(CGU_REG_APLL),
+		.pll = T41_PLL(CGU_REG_APLL,
+			       .calc_m_n_od = t41_apll_calc,
+			       .set_bits = t41_apll_bits),
 	},
 
 	[T41_CLK_MPLL] = {
@@ -213,7 +266,7 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 
 	[T41_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T41_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -226,8 +279,9 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T41_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T41_CLK_AHB0] = {
@@ -686,6 +740,17 @@ static const struct ingenic_cgu_clk_info t41_cgu_clocks[] = {
 
 static struct ingenic_cgu *cgu;
 
+static const struct ingenic_cgu_cpu_pll t41_cpu_pll = {
+	.pll = T41_CLK_APLL,
+	.sclk = T41_CLK_SCLKA,
+	.mux = T41_CLK_CPUMUX,
+	.cpu = T41_CLK_CPU,
+	.park = T41_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t41_cgu_init(struct device_node *np)
 {
 	int retval;
@@ -706,6 +771,7 @@ static void __init t41_cgu_init(struct device_node *np)
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+	ingenic_cgu_register_cpu_pll(cgu, &t41_cpu_pll);
 }
 
 /*
