@@ -1667,7 +1667,7 @@ static const struct ingenic_cgu_clk_info t33_cgu_clocks[] = {
 	[T32_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T32_CLK_EXCLK, -1, -1, -1 },
-		.pll = T32_PLL(CGU_REG_APLL),
+		.pll = T32_APLL,
 	},
 
 	[T32_CLK_MPLL] = {
@@ -1692,7 +1692,7 @@ static const struct ingenic_cgu_clk_info t33_cgu_clocks[] = {
 
 	[T32_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T32_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -1705,8 +1705,9 @@ static const struct ingenic_cgu_clk_info t33_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T32_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T32_CLK_AHB0] = {
@@ -2225,7 +2226,8 @@ static void __init t32_cgu_init(struct device_node *np)
 
 static void __init t33_cgu_init(struct device_node *np)
 {
-	t31_cgu_setup(np, t33_cgu_clocks, ARRAY_SIZE(t33_cgu_clocks));
+	if (!t31_cgu_setup(np, t33_cgu_clocks, ARRAY_SIZE(t33_cgu_clocks)))
+		ingenic_cgu_register_cpu_pll(cgu, &t32_cpu_pll);
 	t32_cgu_enable_msc_exclk();
 }
 
