@@ -133,6 +133,7 @@ static struct cpufreq_driver ingenic_cpufreq_driver = {
 static const struct of_device_id ingenic_cpufreq_machines[] __initconst = {
 	{ .compatible = "ingenic,t10" },
 	{ .compatible = "ingenic,t20" },
+	{ .compatible = "ingenic,t21" },
 	{ }
 };
 
