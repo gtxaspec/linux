@@ -738,6 +738,10 @@
 		clocks = <&cgu T40_CLK_EL150>, <&cgu T40_CLK_AHB1>;
 		clock-names = "avpu", "ahb1";
 
+		/* the highest encoder clock of the SoC maker */
+		assigned-clocks = <&cgu T40_CLK_EL150>;
+		assigned-clock-rates = <550000000>;
+
 		status = "disabled";
 	};
 
