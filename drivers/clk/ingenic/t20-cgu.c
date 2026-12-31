@@ -7,7 +7,6 @@
 
 #include <linux/clk-provider.h>
 #include <linux/io.h>
-#include <linux/math64.h>
 #include <linux/of.h>
 #include <linux/string.h>
 
@@ -37,17 +36,6 @@
 #define CGU_REG_MSC1CDR		0xa4
 #define CGU_REG_CPCSR		0xd4
 #define CGU_REG_VPLL		0xe0
-
-/* PLL control registers */
-#define PLL_EN			BIT(0)
-#define PLL_M_SHIFT		20
-#define PLL_M_MASK		GENMASK(11, 0)
-#define PLL_N_SHIFT		14
-#define PLL_N_MASK		GENMASK(5, 0)
-#define PLL_OD1_SHIFT		11
-#define PLL_OD0_SHIFT		8
-#define PLL_OD_MASK		GENMASK(2, 0)
-#define PLL_FRAC_MASK		GENMASK(23, 0)
 
 /* I2SCDR: parent select, enable, and M/N */
 #define I2SCDR_PCS_SHIFT	30
@@ -115,37 +103,30 @@ static const struct clk_ops t20_otg_phy_ops = {
 /*
  * The PLLs have two output dividers, OD1 and OD0, whose fields hold the
  * divisor itself (zero is invalid), and the APLL adds a fraction of M in
- * units of 2^-24 from its own register. The bootloader sets the rates and
- * nothing here changes them, so only recalc_rate is provided.
+ * units of 2^-24 from its own register.
  */
-static unsigned long t20_pll_recalc_rate(struct clk_hw *hw,
-					 unsigned long parent_rate)
-{
-	const struct ingenic_clk *ingenic_clk = to_ingenic_clk(hw);
-	unsigned int reg = ingenic_clk->idx == T20_CLK_APLL ? CGU_REG_APLL :
-			   ingenic_clk->idx == T20_CLK_MPLL ? CGU_REG_MPLL :
-			   CGU_REG_VPLL;
-	u32 ctl = readl(cgu->base + reg);
-	u64 m = (ctl >> PLL_M_SHIFT) & PLL_M_MASK;
-	u32 n = (ctl >> PLL_N_SHIFT) & PLL_N_MASK;
-	u32 od1 = (ctl >> PLL_OD1_SHIFT) & PLL_OD_MASK;
-	u32 od0 = (ctl >> PLL_OD0_SHIFT) & PLL_OD_MASK;
-	u64 rate;
+static const s8 t20_pll_od_encoding[] = { 1, 2, 3, 4, 5, 6, 7 };
 
-	if (!(ctl & PLL_EN) || !n || !od1 || !od0)
-		return 0;
-
-	m <<= 24;
-	if (ingenic_clk->idx == T20_CLK_APLL)
-		m |= readl(cgu->base + CGU_REG_APLLFRAC) & PLL_FRAC_MASK;
-
-	rate = div_u64((u64)parent_rate * m, n * od1 * od0);
-	return rate >> 24;
-}
-
-static const struct clk_ops t20_pll_ops = {
-	.recalc_rate	= t20_pll_recalc_rate,
-};
+#define T20_PLL(_reg, ...)						\
+	{								\
+		.reg = _reg,						\
+		.rate_multiplier = 1,					\
+		.m_shift = 20,						\
+		.m_bits = 12,						\
+		.m_offset = 0,						\
+		.n_shift = 14,						\
+		.n_bits = 6,						\
+		.n_offset = 0,						\
+		.od_shift = 8,						\
+		.od_bits = 3,						\
+		.od_max = ARRAY_SIZE(t20_pll_od_encoding),		\
+		.od_encoding = t20_pll_od_encoding,			\
+		.od1_shift = 11,					\
+		.od1_bits = 3,						\
+		.od1_direct = true,					\
+		.bypass_bit = -1,					\
+		__VA_ARGS__						\
+	}
 
 /*
  * The boot loader runs the L2 cache at half the CPU rate. The vendor kernel
@@ -167,21 +148,29 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 	/* PLLs */
 
 	[T20_CLK_APLL] = {
-		"apll", CGU_CLK_CUSTOM,
+		"apll", CGU_CLK_PLL,
 		.parents = { T20_CLK_EXCLK, -1, -1, -1 },
-		.custom = { &t20_pll_ops },
+		.pll = T20_PLL(CGU_REG_APLL,
+			       .enable_bit = 0,
+			       .stable_bit = 3,
+			       .frac_reg = CGU_REG_APLLFRAC,
+			       .frac_bits = 24),
 	},
 
 	[T20_CLK_MPLL] = {
-		"mpll", CGU_CLK_CUSTOM,
+		"mpll", CGU_CLK_PLL,
 		.parents = { T20_CLK_EXCLK, -1, -1, -1 },
-		.custom = { &t20_pll_ops },
+		.pll = T20_PLL(CGU_REG_MPLL,
+			       .enable_bit = -1,
+			       .stable_bit = -1),
 	},
 
 	[T20_CLK_VPLL] = {
-		"vpll", CGU_CLK_CUSTOM,
+		"vpll", CGU_CLK_PLL,
 		.parents = { T20_CLK_EXCLK, -1, -1, -1 },
-		.custom = { &t20_pll_ops },
+		.pll = T20_PLL(CGU_REG_VPLL,
+			       .enable_bit = -1,
+			       .stable_bit = -1),
 	},
 
 	/* Muxes & dividers */
