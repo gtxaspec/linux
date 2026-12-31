@@ -1145,7 +1145,7 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 #define T33_CIMCDR_N_SHIFT	0
 #define T33_CIMCDR_N_BITS	20
 
-#define T32_PLL(_reg) {				\
+#define T32_PLL(_reg, ...) {			\
 	.reg = _reg,				\
 	.rate_multiplier = 1,			\
 	.m_shift = 20,				\
@@ -1161,7 +1161,16 @@ static const struct ingenic_cgu_clk_info t23_cgu_clocks[] = {
 	.bypass_bit = -1,			\
 	.enable_bit = 0,			\
 	.stable_bit = 3,			\
+	__VA_ARGS__				\
 }
+
+/* the APLL with its second output divider, for the CPU to change its rate */
+#define T32_APLL							\
+	T32_PLL(CGU_REG_APLL,						\
+		.od1_shift = 8,						\
+		.od1_bits = 3,						\
+		.od1_direct = true,					\
+		.calc_m_n_od = ingenic_cgu_cpu_pll_calc_m_n_od)
 
 static const u8 t32_sfc_pre_div_table[] = { 1, 2, 4, 8 };
 
@@ -1184,7 +1193,7 @@ static const struct ingenic_cgu_clk_info t32_cgu_clocks[] = {
 	[T32_CLK_APLL] = {
 		"apll", CGU_CLK_PLL,
 		.parents = { T32_CLK_EXCLK, -1, -1, -1 },
-		.pll = T32_PLL(CGU_REG_APLL),
+		.pll = T32_APLL,
 	},
 
 	[T32_CLK_MPLL] = {
@@ -1215,7 +1224,7 @@ static const struct ingenic_cgu_clk_info t32_cgu_clocks[] = {
 
 	[T32_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T32_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -1228,8 +1237,9 @@ static const struct ingenic_cgu_clk_info t32_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T32_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T32_CLK_AHB0] = {
@@ -2195,9 +2205,21 @@ static void __init t32_cgu_enable_msc_exclk(void)
 	spin_unlock_irqrestore(&cgu->lock, flags);
 }
 
+static const struct ingenic_cgu_cpu_pll t32_cpu_pll = {
+	.pll = T32_CLK_APLL,
+	.sclk = T32_CLK_SCLKA,
+	.mux = T32_CLK_CPUMUX,
+	.cpu = T32_CLK_CPU,
+	.park = T32_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* every mux: the manuals of related SoCs order these bits differently */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t32_cgu_init(struct device_node *np)
 {
-	t31_cgu_setup(np, t32_cgu_clocks, ARRAY_SIZE(t32_cgu_clocks));
+	if (!t31_cgu_setup(np, t32_cgu_clocks, ARRAY_SIZE(t32_cgu_clocks)))
+		ingenic_cgu_register_cpu_pll(cgu, &t32_cpu_pll);
 	t32_cgu_enable_msc_exclk();
 }
 
