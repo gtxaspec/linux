@@ -9,9 +9,10 @@
 	compatible = "ingenic,t10";
 
 	/*
-	 * The boot loader runs the CPU from APLL at 712.704 MHz and the CPU
-	 * divider can only go down from there; the L2 cache ratio follows from
-	 * the rate, see the CGU driver.
+	 * The boot loader runs the CPU from APLL, at 712.704 or 860.16 MHz by
+	 * speed grade. Points above the boot rate, or that it cannot be divided
+	 * to, are disabled at run time. The L2 cache ratio follows from the
+	 * rate, see the CGU driver.
 	 */
 	cpu_opp: opp-table {
 		compatible = "operating-points-v2";
@@ -21,8 +22,18 @@
 			clock-latency-ns = <100000>;
 		};
 
+		opp-215040000 {
+			opp-hz = /bits/ 64 <215040000>;
+			clock-latency-ns = <100000>;
+		};
+
 		opp-237568000 {
 			opp-hz = /bits/ 64 <237568000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-286720000 {
+			opp-hz = /bits/ 64 <286720000>;
 			clock-latency-ns = <100000>;
 		};
 
@@ -31,9 +42,29 @@
 			clock-latency-ns = <100000>;
 		};
 
+		opp-430080000 {
+			opp-hz = /bits/ 64 <430080000>;
+			clock-latency-ns = <100000>;
+		};
+
+		opp-600000000 {
+			opp-hz = /bits/ 64 <600000000>;
+			clock-latency-ns = <1000000>;
+		};
+
 		opp-712704000 {
 			opp-hz = /bits/ 64 <712704000>;
-			clock-latency-ns = <100000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-720000000 {
+			opp-hz = /bits/ 64 <720000000>;
+			clock-latency-ns = <1000000>;
+		};
+
+		opp-860160000 {
+			opp-hz = /bits/ 64 <860160000>;
+			clock-latency-ns = <1000000>;
 		};
 	};
 
