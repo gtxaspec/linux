@@ -564,6 +564,10 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 
 	/* the I2S clocks: AIC0 (inner codec) on I2S0, AIC1 (HDMI) on I2S1 */
 
+	/*
+	 * The mux fields of I2SxRCDR read 0 whatever is written; capture follows
+	 * the one in I2SxTCDR.
+	 */
 	[A1_CLK_I2S0T_MUX] = {
 		"i2s0t_mux", CGU_CLK_MUX,
 		.parents = A1_PLL_PARENTS,
@@ -586,7 +590,7 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 	[A1_CLK_I2S0R_MUX] = {
 		"i2s0r_mux", CGU_CLK_MUX,
 		.parents = A1_PLL_PARENTS,
-		.mux = { CGU_REG_I2S0RCDR, I2SCDR_PCS_SHIFT, 2 },
+		.mux = { CGU_REG_I2S0TCDR, I2SCDR_PCS_SHIFT, 2 },
 	},
 
 	[A1_CLK_DIV_I2S0R] = {
@@ -624,7 +628,7 @@ static const struct ingenic_cgu_clk_info a1_cgu_clocks[] = {
 	[A1_CLK_I2S1R_MUX] = {
 		"i2s1r_mux", CGU_CLK_MUX,
 		.parents = A1_PLL_PARENTS,
-		.mux = { CGU_REG_I2S1RCDR, I2SCDR_PCS_SHIFT, 2 },
+		.mux = { CGU_REG_I2S1TCDR, I2SCDR_PCS_SHIFT, 2 },
 	},
 
 	[A1_CLK_DIV_I2S1R] = {
