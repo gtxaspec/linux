@@ -130,6 +130,8 @@ static const struct of_device_id blocklist[] __initconst = {
 	{ .compatible = "fsl,imx8mn", },
 	{ .compatible = "fsl,imx8mp", },
 
+	{ .compatible = "ingenic,t10", },
+
 	{ .compatible = "marvell,armadaxp", },
 
 	{ .compatible = "mediatek,mt2701", },
