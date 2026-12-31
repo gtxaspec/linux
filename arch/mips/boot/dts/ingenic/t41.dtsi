@@ -776,6 +776,10 @@
 			 <&cgu T41_CLK_ISPA>;
 		clock-names = "avpu", "ivdc", "ahb1";
 
+		/* the highest encoder clock of the SoC maker */
+		assigned-clocks = <&cgu T41_CLK_EL200>;
+		assigned-clock-rates = <550000000>;
+
 		status = "disabled";
 	};
 
