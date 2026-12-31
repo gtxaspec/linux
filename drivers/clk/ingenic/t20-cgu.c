@@ -107,6 +107,23 @@ static const struct clk_ops t20_otg_phy_ops = {
  */
 static const s8 t20_pll_od_encoding[] = { 1, 2, 3, 4, 5, 6, 7 };
 
+#define T20_PLL_VCO_MIN		600000000UL
+#define T20_PLL_VCO_MAX		1200000000UL
+
+/*
+ * Multiples of the reference with both output dividers at one, so the output
+ * is the VCO.
+ */
+static void t20_pll_calc_m_n_od(const struct ingenic_cgu_pll_info *pll_info,
+				unsigned long rate, unsigned long parent_rate,
+				unsigned int *m, unsigned int *n,
+				unsigned int *od)
+{
+	*m = clamp(rate, T20_PLL_VCO_MIN, T20_PLL_VCO_MAX) / parent_rate;
+	*n = 1;
+	*od = 1;
+}
+
 #define T20_PLL(_reg, ...)						\
 	{								\
 		.reg = _reg,						\
@@ -154,7 +171,8 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 			       .enable_bit = 0,
 			       .stable_bit = 3,
 			       .frac_reg = CGU_REG_APLLFRAC,
-			       .frac_bits = 24),
+			       .frac_bits = 24,
+			       .calc_m_n_od = t20_pll_calc_m_n_od),
 	},
 
 	[T20_CLK_MPLL] = {
@@ -189,7 +207,7 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 
 	[T20_CLK_CPU] = {
 		"cpu", CGU_CLK_DIV | CGU_CLK_GATE,
-		.flags = CLK_IS_CRITICAL,
+		.flags = CLK_IS_CRITICAL | CLK_SET_RATE_PARENT,
 		.parents = { T20_CLK_CPUMUX, -1, -1, -1 },
 		.div = { CGU_REG_CPCCR, 0, 1, 4, 22, 0, -1,
 			 .busy_reg = CGU_REG_CPCSR,
@@ -202,8 +220,9 @@ static const struct ingenic_cgu_clk_info t20_cgu_clocks[] = {
 		"l2cache", CGU_CLK_DIV,
 		.flags = CLK_IS_CRITICAL | CLK_GET_RATE_NOCACHE,
 		.parents = { T20_CLK_CPUMUX, -1, -1, -1 },
+		/* a PLL change would otherwise write the old ratio back */
 		.div = { CGU_REG_CPCCR, 4, 1, 4, 22, 0, -1,
-			 .busy_reg = CGU_REG_CPCSR },
+			 .busy_reg = CGU_REG_CPCSR, .follows = true },
 	},
 
 	[T20_CLK_AHB0] = {
@@ -546,6 +565,18 @@ static void __init t10_cgu_clocks_init(void)
 	}
 }
 
+/* the T10 has the same clock IDs */
+static const struct ingenic_cgu_cpu_pll t20_cpu_pll = {
+	.pll = T20_CLK_APLL,
+	.sclk = T20_CLK_SCLKA,
+	.mux = T20_CLK_CPUMUX,
+	.cpu = T20_CLK_CPU,
+	.park = T20_CLK_MPLL,
+	.status_reg = CGU_REG_CPCSR,
+	/* the source, CPU, AHB0, AHB2 and DDR mux bits */
+	.mux_stable = GENMASK(31, 27),
+};
+
 static void __init t20_cgu_register(struct device_node *np,
 				    const struct ingenic_cgu_clk_info *clocks,
 				    unsigned int num)
@@ -568,6 +599,7 @@ static void __init t20_cgu_register(struct device_node *np,
 	}
 
 	ingenic_cgu_register_syscore(cgu);
+	ingenic_cgu_register_cpu_pll(cgu, &t20_cpu_pll);
 }
 
 static void __init t20_cgu_init(struct device_node *np)
