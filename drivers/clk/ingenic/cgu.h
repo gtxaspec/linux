@@ -57,6 +57,9 @@
  *		-1 if there is no stable bit
  * @set_rate_hook: hook called immediately after updating the CGU register,
  *		   before releasing the spinlock
+ * @set_bits: fills in the fields of the control register that @calc_m_n_od has
+ *	      no way to pass on, such as a loop filter range, for the rate and
+ *	      input divider about to be set; NULL otherwise
  */
 struct ingenic_cgu_pll_info {
 	unsigned reg;
@@ -76,6 +79,8 @@ struct ingenic_cgu_pll_info {
 			    unsigned int *m, unsigned int *n, unsigned int *od);
 	void (*set_rate_hook)(const struct ingenic_cgu_pll_info *pll_info,
 			      unsigned long rate, unsigned long parent_rate);
+	u32 (*set_bits)(unsigned long rate, unsigned long parent_rate,
+			unsigned int n, u32 ctl);
 };
 
 /**

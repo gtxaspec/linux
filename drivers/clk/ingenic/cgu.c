@@ -271,6 +271,9 @@ ingenic_pll_set_rate(struct clk_hw *hw, unsigned long req_rate,
 		ctl |= (pll_info->od1_direct ? 1 : 0) << pll_info->od1_shift;
 	}
 
+	if (pll_info->set_bits)
+		ctl = pll_info->set_bits(rate, parent_rate, n, ctl);
+
 	writel(ctl, cgu->base + pll_info->reg);
 
 	if (pll_info->set_rate_hook)
