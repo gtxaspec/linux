@@ -169,7 +169,8 @@ static void xb2_prepare_cpus(unsigned int max_cpus)
 		return;
 	}
 
-	err = request_irq(ipi_irq, xb2_ipi_irq, IRQF_PERCPU | IRQF_NO_THREAD,
+	err = request_irq(ipi_irq, xb2_ipi_irq,
+			  IRQF_PERCPU | IRQF_NO_THREAD | IRQF_NO_SUSPEND,
 			  "ingenic-ipi", NULL);
 	if (err) {
 		pr_err("XBurst2 SMP: cannot request the mailbox interrupt: %d\n", err);
