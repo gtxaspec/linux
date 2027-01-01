@@ -668,6 +668,10 @@ static int a1_video_geometry(const struct drm_plane_state *state,
 	if (g->sw > dw || g->sh > dh)
 		return -EINVAL;
 
+	/* unscaled at an odd x the chroma is swapped, at an odd y nothing shows */
+	if ((g->sw == dw && dst->x1 & 1) || (g->sh == dh && dst->y1 & 1))
+		return -EINVAL;
+
 	g->crop_w = g->sw == dw ? hd : (hd * g->sw / dw) & ~1;
 	g->crop_h = g->sh == dh ? vd : (vd * g->sh / dh) & ~1;
 	g->win_x = g->sw == dw ? dst->x1 : (dst->x1 * g->crop_w / hd) & ~1;
