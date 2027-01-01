@@ -24,6 +24,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/scatterlist.h>
+#include <linux/string.h>
 #include <linux/unaligned.h>
 
 #include "ingenic-crypto.h"
@@ -137,6 +138,22 @@ static int ing_rsa_fallback(struct akcipher_request *req, bool dec)
 	return ret;
 }
 
+/* 1 < c < n - 1, as the library demands; @c is no longer than the odd @n */
+static bool ing_rsa_in_range(const struct ing_rsa_ctx *ctx, const u8 *c,
+			     unsigned int len)
+{
+	unsigned int last = ctx->n_sz - 1;
+	u8 v[RSA_MAX_BYTES] = {};
+	int cmp;
+
+	memcpy(v + ctx->n_sz - len, c, len);
+	if (!memchr_inv(v, 0, last) && v[last] <= 1)
+		return false;
+	cmp = memcmp(v, ctx->n, last);
+
+	return cmp < 0 || (!cmp && v[last] < ctx->n[last] - 1);
+}
+
 static int ing_rsa_crypt(struct akcipher_request *req, bool dec)
 {
 	struct ing_rsa_ctx *ctx = akcipher_tfm_ctx(crypto_akcipher_reqtfm(req));
@@ -145,10 +162,8 @@ static int ing_rsa_crypt(struct akcipher_request *req, bool dec)
 	int ret;
 
 	/* the engine takes the same time for any exponent: only the private one pays */
-	if (!rd || !ctx->hw || !dec || !ctx->d_sz)
+	if (!rd || !ctx->hw || !dec || !ctx->d_sz || req->src_len > ctx->n_sz)
 		return ing_rsa_fallback(req, dec);
-	if (req->src_len > ctx->n_sz)
-		return -EINVAL;
 	if (req->dst_len < ctx->n_sz) {
 		req->dst_len = ctx->n_sz;
 		return -EOVERFLOW;
@@ -161,8 +176,7 @@ static int ing_rsa_crypt(struct akcipher_request *req, bool dec)
 
 	sg_copy_to_buffer(req->src, sg_nents_for_len(req->src, req->src_len),
 			  in, req->src_len);
-	/* The input must be a residue: leave the range checks to the library */
-	if (memcmp(in, ctx->n, req->src_len) >= 0 && req->src_len == ctx->n_sz) {
+	if (!ing_rsa_in_range(ctx, in, req->src_len)) {
 		mutex_unlock(&ingenic_crypto_lock);
 		return -EINVAL;
 	}
