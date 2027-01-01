@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/ingenic,a1-helix.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic A1 JPEG encoder
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  The JPEG encoder of the A1 reads NV12 or NV21 frames from memory and writes
+  a JPEG scan. It must not work while the clock of the SoC's video decoder
+  is on.
+
+properties:
+  compatible:
+    const: ingenic,a1-helix
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    items:
+      - description: gate of the encoder
+      - description: gate of the video decoder, for software that switches it off
+
+  clock-names:
+    items:
+      - const: gate_jpeg
+      - const: gate_vc8000d
+
+  ingenic,srbc:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      The CPM register that stops the encoder on the bus and resets it.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+  - ingenic,srbc
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,a1-cgu.h>
+
+    video-codec@13200000 {
+        compatible = "ingenic,a1-helix";
+        reg = <0x13200000 0x100000>;
+        interrupt-parent = <&intc>;
+        interrupts = <33>;
+        clocks = <&cgu A1_CLK_JPEG>, <&cgu A1_CLK_VC8000D>;
+        clock-names = "gate_jpeg", "gate_vc8000d";
+        ingenic,srbc = <&srbc>;
+    };
