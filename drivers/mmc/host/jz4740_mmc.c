@@ -8,6 +8,7 @@
 
 #include <linux/bitops.h>
 #include <linux/clk.h>
+#include <linux/completion.h>
 #include <linux/delay.h>
 #include <linux/dmaengine.h>
 #include <linux/dma-mapping.h>
@@ -117,6 +118,7 @@
 
 #define JZ_MMC_CLK_RATE 24000000
 #define JZ_MMC_REQ_TIMEOUT_MS 5000
+#define JZ_MMC_DMA_TIMEOUT_MS 1000
 
 enum jz4740_mmc_version {
 	JZ_MMC_JZ4740,
@@ -185,6 +187,7 @@ struct jz4740_mmc_host {
 	/* DMA support */
 	struct dma_chan *dma_rx;
 	struct dma_chan *dma_tx;
+	struct completion dma_done;
 	bool use_dma;
 
 /* The DMA trigger level is 8 words, that is to say, the DMA read
@@ -332,6 +335,11 @@ static int jz4740_mmc_prepare_dma_data(struct jz4740_mmc_host *host,
 	return data->sg_count;
 }
 
+static void jz4740_mmc_dma_complete(void *arg)
+{
+	complete(arg);
+}
+
 static int jz4740_mmc_start_dma_transfer(struct jz4740_mmc_host *host,
 					 struct mmc_data *data)
 {
@@ -367,6 +375,10 @@ static int jz4740_mmc_start_dma_transfer(struct jz4740_mmc_host *host,
 			 conf.direction == DMA_MEM_TO_DEV ? "TX" : "RX");
 		goto dma_unmap;
 	}
+
+	reinit_completion(&host->dma_done);
+	desc->callback = jz4740_mmc_dma_complete;
+	desc->callback_param = &host->dma_done;
 
 	dmaengine_submit(desc);
 	dma_async_issue_pending(chan);
@@ -509,6 +521,34 @@ static void jz4740_mmc_abort_data(struct jz4740_mmc_host *host)
 		jz4740_mmc_set_clock_rate(host, host->mmc->ios.clock);
 }
 
+/*
+ * DATA_TRAN_DONE says nothing about the DMA channel: a read may still be
+ * draining the FIFO, and after an error the channel can be left waiting for
+ * requests that never come. It must be idle before the buffer is unmapped.
+ */
+static void jz4740_mmc_end_data(struct jz4740_mmc_host *host,
+				struct mmc_data *data)
+{
+	struct mmc_command *cmd = host->req->cmd;
+
+	if (jz4740_mmc_data_dma(host, data)) {
+		unsigned long timeout = msecs_to_jiffies(JZ_MMC_DMA_TIMEOUT_MS);
+
+		if (!cmd->error && !data->error &&
+		    !wait_for_completion_timeout(&host->dma_done, timeout)) {
+			dev_err(mmc_dev(host->mmc), "DMA did not finish\n");
+			data->error = -ETIMEDOUT;
+		}
+		if (cmd->error || data->error)
+			dmaengine_terminate_sync(jz4740_mmc_get_dma_chan(host,
+									 data));
+	}
+
+	/* A failed transfer can leave words in the FIFO for the next one */
+	if (cmd->error || data->error)
+		jz4740_mmc_abort_data(host);
+}
+
 static void jz4740_mmc_request_done(struct jz4740_mmc_host *host)
 {
 	struct mmc_request *req;
@@ -516,6 +556,8 @@ static void jz4740_mmc_request_done(struct jz4740_mmc_host *host)
 
 	req = host->req;
 	data = req->data;
+	if (data)
+		jz4740_mmc_end_data(host, data);
 	host->req = NULL;
 
 	if (data && data->host_cookie == COOKIE_MAPPED)
@@ -851,7 +893,6 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 				 * nobody will serve, and no interrupt is
 				 * coming: fail the request instead of waiting.
 				 */
-				jz4740_mmc_abort_data(host);
 				data->error = ret;
 				host->state = JZ4740_MMC_STATE_DONE;
 				break;
@@ -1188,6 +1229,7 @@ static int jz4740_mmc_probe(struct platform_device* pdev)
 	host->mmc = mmc;
 	host->pdev = pdev;
 	spin_lock_init(&host->lock);
+	init_completion(&host->dma_done);
 	host->irq_mask = ~0;
 
 	jz4740_mmc_reset(host);
