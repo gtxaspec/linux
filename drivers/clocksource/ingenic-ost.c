@@ -97,6 +97,8 @@ static int __init ingenic_ost_probe(struct platform_device *pdev)
 	if (IS_ERR(ost->clk))
 		return PTR_ERR(ost->clk);
 
+	platform_set_drvdata(pdev, ost);
+
 	/* Clear counter high/low registers */
 	if (soc_info->is64bit)
 		regmap_write(map, TCU_REG_OST_CNTL, 0);
