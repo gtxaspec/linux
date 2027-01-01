@@ -4,11 +4,12 @@
  *
  * One CRTC, a primary plane, the graphics layer of the video display engine,
  * which scans the frame buffer out through the output timing generator to the
- * HDMI transmitter, a cursor plane, its mouse layer, and an overlay plane, the
- * first window of its video layer V0. The video layer lies below the graphics
- * layer, so it shows where the primary plane is transparent (ARGB1555, or no
- * primary plane at all). It is scaled up, not down. The second video layer and the
- * colour tuning stages of the engine are not used.
+ * HDMI transmitter, a cursor plane, its mouse layer, and 30 overlay planes, the
+ * windows of its video layer V0. The video layer lies below the graphics layer,
+ * so it shows where the primary plane is transparent (ARGB1555, or no primary
+ * plane at all). One plane alone is scaled up, not down. Several planes are not
+ * scaled and must not overlap. The second video layer and the colour tuning
+ * stages of the engine are not used.
  *
  * Memory bandwidth: the layer is read from DRAM with no compression. A
  * 3840x2160 at 30 Hz XRGB8888 layer needs about 1 GB/s; with a heavy writer
@@ -72,9 +73,8 @@
 /* TOP block */
 #define A1_VDE_TOP_VERSION		0x0000
 #define A1_VDE_TOP_SHADOW_SET0		0x0010
+/* latches the layers, and the windows of the video layers all at once */
 #define A1_VDE_TOP_SHADOW_APPLY		BIT(0)
-/* the first window of V0 */
-#define A1_VDE_TOP_SHADOW_V0_WIN	BIT(16)
 /* the mouse layer's registers have a latch of their own */
 #define A1_VDE_TOP_SHADOW_CURSOR	BIT(4)
 #define A1_VDE_TOP_MODULE_EN		0x0040
@@ -87,12 +87,15 @@
 #define A1_VDE_TOP_V0_FMT		0x0080
 #define A1_VDE_TOP_V0_AREA_X		0x0084
 #define A1_VDE_TOP_V0_AREA_Y		0x0088
-#define A1_VDE_TOP_V0_WIN_START		0x00f0
-#define A1_VDE_TOP_V0_WIN_SIZE		0x00f4
-#define A1_VDE_TOP_V0_WIN_Y_ADDR	0x00f8
-#define A1_VDE_TOP_V0_WIN_Y_STRIDE	0x00fc
-#define A1_VDE_TOP_V0_WIN_UV_ADDR	0x0100
-#define A1_VDE_TOP_V0_WIN_UV_STRIDE	0x0104
+/* the 36 windows of V0, the words of each */
+#define A1_VDE_TOP_V0_WIN(n)		(0x00f0 + (n) * 0x20)
+#define A1_VDE_TOP_V0_WINDOWS		36
+#define A1_VDE_WIN_START		0x00
+#define A1_VDE_WIN_SIZE			0x04
+#define A1_VDE_WIN_Y_ADDR		0x08
+#define A1_VDE_WIN_Y_STRIDE		0x0c
+#define A1_VDE_WIN_UV_ADDR		0x10
+#define A1_VDE_WIN_UV_STRIDE		0x14
 #define A1_VDE_TOP_G_FMT		0x0624
 #define A1_VDE_TOP_G_ADDR		0x063c
 #define A1_VDE_TOP_G_STRIDE		0x0640
@@ -213,11 +216,16 @@
 
 /* the video layer's windows start at multiples of 8 bytes */
 #define A1_VDE_V0_ALIGN			8
+/*
+ * The planes of the video layer: the DRM core takes 32 planes, and the primary
+ * and cursor planes are two of them
+ */
+#define A1_VIDEO_PLANES			30
 
 /* the planes from the bottom to the top, as the mixer stacks them */
 enum a1_display_zpos {
 	A1_ZPOS_VIDEO,
-	A1_ZPOS_PRIMARY,
+	A1_ZPOS_PRIMARY = A1_ZPOS_VIDEO + A1_VIDEO_PLANES,
 	A1_ZPOS_CURSOR,
 };
 
@@ -272,6 +280,39 @@ struct a1_cursor_state {
 
 #define to_a1_cursor_state(s) container_of(s, struct a1_cursor_state, base)
 
+/* what a video plane asks for */
+struct a1_window {
+	bool on;
+	u32 format;
+	u32 y_addr, uv_addr;
+	u32 y_pitch, uv_pitch;
+	/* the visible part: the source in 16.16 */
+	struct drm_rect src, dst;
+	enum drm_color_encoding encoding;
+	enum drm_color_range range;
+};
+
+/* the canvas of the video layer, which the zoom scales to the screen */
+struct a1_video_geometry {
+	u32 sw, sh, crop_w, crop_h, win_x, win_y, end_x, end_y;
+	bool zoom;
+};
+
+struct a1_crtc_state {
+	struct drm_crtc_state base;
+	/* of all video planes: a commit has only those that change */
+	struct a1_window win[A1_VIDEO_PLANES];
+	/* the planes that show, in the order of V0's windows */
+	u8 v0[A1_VIDEO_PLANES];
+	unsigned int v0_count;
+	/* of the layer: the first window's is what one plane alone needs */
+	struct a1_video_geometry geometry;
+	/* the flush writes the windows */
+	bool video_changed;
+};
+
+#define to_a1_crtc_state(s) container_of(s, struct a1_crtc_state, base)
+
 struct a1_display {
 	struct drm_device drm;
 	void __iomem *base;
@@ -279,7 +320,7 @@ struct a1_display {
 	struct clk *work;
 	struct clk *pixel;
 	struct drm_plane plane;
-	struct drm_plane video;
+	struct drm_plane video[A1_VIDEO_PLANES];
 	struct drm_plane cursor;
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
@@ -495,12 +536,12 @@ static u32 a1_video_coef(s64 num, s64 den)
 	return div64_s64(2 * num + (num < 0 ? -den : den), 2 * den) & GENMASK(13, 0);
 }
 
-static void a1_video_set_csc(struct a1_display *a1, const struct drm_plane_state *state)
+static void a1_video_set_csc(struct a1_display *a1, const struct a1_window *win)
 {
-	s64 kr = a1_video_weights[state->color_encoding].kr;
-	s64 kb = a1_video_weights[state->color_encoding].kb;
+	s64 kr = a1_video_weights[win->encoding].kr;
+	s64 kb = a1_video_weights[win->encoding].kb;
 	s64 kg = 10000 - kr - kb;
-	bool limited = state->color_range == DRM_COLOR_YCBCR_LIMITED_RANGE;
+	bool limited = win->range == DRM_COLOR_YCBCR_LIMITED_RANGE;
 	s64 yn = limited ? 255 : 1, yd = limited ? 219 : 1;
 	s64 cn = limited ? 255 : 1, cd = limited ? 224 : 1;
 	u32 y = a1_video_coef(yn, yd);
@@ -640,11 +681,6 @@ static const u32 a1_video_formats[] = {
 	DRM_FORMAT_NV21,
 };
 
-struct a1_video_geometry {
-	u32 sw, sh, crop_w, crop_h, win_x, win_y, end_x, end_y;
-	bool zoom;
-};
-
 /*
  * The zoom works on the layer as a whole: a crop of the layer's canvas is
  * zoomed to the size of the screen, so the window is placed in the canvas,
@@ -654,17 +690,17 @@ struct a1_video_geometry {
  * engine stalls for good outside of what was tried: the check looks at the
  * numbers that the update writes.
  */
-static int a1_video_geometry(const struct drm_plane_state *state,
+static int a1_video_geometry(const struct a1_window *win,
 			     const struct drm_display_mode *mode,
 			     struct a1_video_geometry *g)
 {
-	const struct drm_rect *dst = &state->dst;
+	const struct drm_rect *dst = &win->dst;
 	u32 hd = mode->hdisplay, vd = mode->vdisplay;
 	u32 dw = drm_rect_width(dst), dh = drm_rect_height(dst);
 
 	/* an even width, for the chroma: the framebuffer's is even as well */
-	g->sw = ALIGN(DIV_ROUND_UP(drm_rect_width(&state->src), 1 << 16), 2);
-	g->sh = DIV_ROUND_UP(drm_rect_height(&state->src), 1 << 16);
+	g->sw = ALIGN(DIV_ROUND_UP(drm_rect_width(&win->src), 1 << 16), 2);
+	g->sh = DIV_ROUND_UP(drm_rect_height(&win->src), 1 << 16);
 	if (g->sw > dw || g->sh > dh)
 		return -EINVAL;
 
@@ -689,12 +725,22 @@ static int a1_video_geometry(const struct drm_plane_state *state,
 	return 0;
 }
 
+static unsigned int a1_video_index(const struct drm_plane *plane)
+{
+	return plane - to_a1_display(plane->dev)->video;
+}
+
+static bool a1_video_is_video(const struct drm_plane *plane)
+{
+	return plane->type == DRM_PLANE_TYPE_OVERLAY;
+}
+
+/* what holds for a window by itself; what the planes are to each other is the CRTC's */
 static int a1_video_atomic_check(struct drm_plane *plane,
 				 struct drm_atomic_commit *state)
 {
 	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
 	struct drm_framebuffer *fb = new_state->fb;
-	struct a1_video_geometry geometry;
 	struct drm_crtc_state *crtc_state;
 	int ret;
 
@@ -730,7 +776,7 @@ static int a1_video_atomic_check(struct drm_plane *plane,
 	    fb->offsets[0] % A1_VDE_V0_ALIGN || fb->offsets[1] % A1_VDE_V0_ALIGN)
 		return -EINVAL;
 
-	return a1_video_geometry(new_state, &crtc_state->adjusted_mode, &geometry);
+	return 0;
 }
 
 /* drm_fb_dma_get_gem_addr() starts at src_x and src_y, not at the clipped source */
@@ -748,6 +794,108 @@ static dma_addr_t a1_display_addr(struct drm_framebuffer *fb,
 	       y * fb->pitches[plane] + x * fb->format->cpp[plane];
 }
 
+static void a1_video_read_plane(struct a1_window *win, const struct drm_plane_state *state)
+{
+	struct drm_framebuffer *fb = state->fb;
+
+	memset(win, 0, sizeof(*win));
+	if (!state->crtc || !state->visible)
+		return;
+
+	win->on = true;
+	win->format = fb->format->format;
+	win->y_addr = a1_display_addr(fb, state, 0);
+	win->uv_addr = a1_display_addr(fb, state, 1);
+	win->y_pitch = fb->pitches[0];
+	win->uv_pitch = fb->pitches[1];
+	win->src = state->src;
+	win->dst = state->dst;
+	win->encoding = state->color_encoding;
+	win->range = state->color_range;
+}
+
+/*
+ * Windows of V0 that overlap stop the output: an underflow on every frame when
+ * they overlap in part, no more frames at all when one covers the other exactly.
+ * Windows that only touch are fine.
+ */
+static bool a1_video_overlap(const struct a1_window *a, const struct a1_window *b)
+{
+	struct drm_rect r = a->dst;
+
+	return drm_rect_intersect(&r, &b->dst);
+}
+
+/* one of several windows: nothing cuts it, its numbers are the plane's */
+static bool a1_video_plain(const struct a1_window *win)
+{
+	const struct drm_rect *dst = &win->dst;
+
+	return drm_rect_width(&win->src) == drm_rect_width(dst) << 16 &&
+	       drm_rect_height(&win->src) == drm_rect_height(dst) << 16 &&
+	       !((dst->x1 | dst->y1 | dst->x2 | dst->y2) & 1);
+}
+
+/* which planes show in which window */
+static int a1_video_layout(struct a1_crtc_state *cs,
+			   const struct drm_display_mode *mode)
+{
+	const struct a1_window *first = NULL;
+	unsigned int i, j;
+
+	cs->v0_count = 0;
+	for (i = 0; i < A1_VIDEO_PLANES; i++) {
+		const struct a1_window *win = &cs->win[i];
+
+		if (!win->on)
+			continue;
+
+		/* the layers have one matrix, and a layer one chroma order */
+		if (!first)
+			first = win;
+		else if (win->encoding != first->encoding ||
+			 win->range != first->range ||
+			 win->format != first->format)
+			return -EINVAL;
+
+		for (j = 0; j < cs->v0_count; j++)
+			if (a1_video_overlap(win, &cs->win[cs->v0[j]]))
+				return -EINVAL;
+
+		cs->v0[cs->v0_count++] = i;
+	}
+
+	if (!cs->v0_count)
+		return 0;
+
+	if (cs->v0_count == 1)
+		return a1_video_geometry(first, mode, &cs->geometry);
+
+	for (i = 0; i < cs->v0_count; i++)
+		if (!a1_video_plain(&cs->win[cs->v0[i]]))
+			return -EINVAL;
+
+	cs->geometry = (struct a1_video_geometry) {
+		.crop_w = mode->hdisplay,
+		.crop_h = mode->vdisplay,
+		.end_x = mode->hdisplay,
+		.end_y = mode->vdisplay,
+	};
+
+	return 0;
+}
+
+static void a1_video_write_window(struct a1_display *a1, u32 base, u32 x, u32 y,
+				  u32 w, u32 h, const struct a1_window *win)
+{
+	a1_display_write(a1, base + A1_VDE_WIN_START, y << 16 | x);
+	a1_display_write(a1, base + A1_VDE_WIN_SIZE, h << 16 | w);
+	a1_display_write(a1, base + A1_VDE_WIN_Y_ADDR, win ? win->y_addr : 0);
+	a1_display_write(a1, base + A1_VDE_WIN_Y_STRIDE, win ? win->y_pitch : 0);
+	a1_display_write(a1, base + A1_VDE_WIN_UV_ADDR, win ? win->uv_addr : 0);
+	a1_display_write(a1, base + A1_VDE_WIN_UV_STRIDE, win ? win->uv_pitch : 0);
+}
+
 static void a1_video_hide(struct a1_display *a1)
 {
 	u32 screen = a1->screen_h << 16 | a1->screen_w;
@@ -760,74 +908,81 @@ static void a1_video_hide(struct a1_display *a1)
 	a1_display_write(a1, A1_VDE_ZOOM_SIZE, screen);
 	a1_display_write(a1, A1_VDE_ZOOM_RATIO, A1_VDE_ZOOM_RATIO_NONE);
 	a1_display_write(a1, A1_VDE_ZOOM_FLAGS, 0);
-	a1->latch |= A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_V0_WIN;
+	a1->latch |= A1_VDE_TOP_SHADOW_APPLY;
 }
 
-static void a1_video_atomic_update(struct drm_plane *plane,
-				   struct drm_atomic_commit *state)
+/* all windows and the layer they are in: the latch of the flush shows them as one */
+static void a1_video_program(struct a1_display *a1, const struct a1_crtc_state *cs,
+			     const struct drm_display_mode *mode)
 {
-	struct a1_display *a1 = to_a1_display(plane->dev);
-	struct drm_plane_state *new_state = drm_atomic_get_new_plane_state(state, plane);
-	struct drm_framebuffer *fb = new_state->fb;
-	const struct drm_display_mode *mode =
-		&drm_atomic_get_new_crtc_state(state, new_state->crtc)->adjusted_mode;
-	u32 format = fb->format->format == DRM_FORMAT_NV21 ?
-		     A1_VDE_V0_FMT_NV21 : A1_VDE_V0_FMT_NV12;
-	struct a1_video_geometry g;
+	const struct a1_video_geometry *g = &cs->geometry;
+	const struct a1_window *first;
+	u32 format, queue = 64;
+	unsigned int i;
 
-	if (!new_state->visible) {
+	for (i = cs->v0_count; i < A1_VDE_TOP_V0_WINDOWS; i++)
+		a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(i), 0, 0, 0, 0, NULL);
+
+	if (!cs->v0_count) {
 		a1_video_hide(a1);
 		return;
 	}
 
-	/* the check has refused what does not fit */
-	a1_video_geometry(new_state, mode, &g);
+	first = &cs->win[cs->v0[0]];
 
-	a1_video_set_csc(a1, new_state);
+	if (cs->v0_count == 1) {
+		/*
+		 * A window that reaches below the area's end underflows on
+		 * every frame and loses its last lines.
+		 */
+		a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(0), g->win_x, g->win_y,
+				      g->sw, g->end_y - g->win_y, first);
+		queue = min(queue, g->sw);
+	} else {
+		for (i = 0; i < cs->v0_count; i++) {
+			const struct a1_window *win = &cs->win[cs->v0[i]];
+			u32 w = drm_rect_width(&win->dst);
 
-	a1_display_write(a1, A1_VDE_TOP_V0_FMT, A1_VDE_V0_FMT_QUEUE | format);
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_Y_ADDR,
-			 a1_display_addr(fb, new_state, 0));
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_Y_STRIDE, fb->pitches[0]);
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_UV_ADDR,
-			 a1_display_addr(fb, new_state, 1));
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_UV_STRIDE, fb->pitches[1]);
-	a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(0), g.crop_h << 16 | g.crop_w);
-	a1_display_write(a1, A1_VDE_CROP_SIZE, g.crop_h << 16 | g.crop_w);
+			a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(i),
+					      win->dst.x1, win->dst.y1, w,
+					      drm_rect_height(&win->dst), win);
+			queue = min(queue, w);
+		}
+	}
+
+	a1_video_set_csc(a1, first);
+
+	/* the upper half is a fetch length, which no window may be narrower than */
+	format = first->format == DRM_FORMAT_NV21 ? A1_VDE_V0_FMT_NV21 : A1_VDE_V0_FMT_NV12;
+	a1_display_write(a1, A1_VDE_TOP_V0_FMT, queue << 16 | format);
+	a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(0), g->crop_h << 16 | g->crop_w);
+	a1_display_write(a1, A1_VDE_CROP_SIZE, g->crop_h << 16 | g->crop_w);
 	a1_display_write(a1, A1_VDE_CROP_START, 0);
 	a1_display_write(a1, A1_VDE_ZOOM_SIZE, mode->vdisplay << 16 | mode->hdisplay);
 	a1_display_write(a1, A1_VDE_ZOOM_RATIO,
-			 ((g.crop_w << 14) / mode->hdisplay) << 16 |
-			 ((g.crop_h << 14) / mode->vdisplay));
+			 ((g->crop_w << 14) / mode->hdisplay) << 16 |
+			 ((g->crop_h << 14) / mode->vdisplay));
 	a1_display_write(a1, A1_VDE_ZOOM_FLAGS,
-			 (g.crop_w < mode->hdisplay ? A1_VDE_ZOOM_H : 0) |
-			 (g.crop_h < mode->vdisplay ? A1_VDE_ZOOM_V : 0));
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_START, g.win_y << 16 | g.win_x);
-	/*
-	 * A window that reaches below the area's end underflows on every frame
-	 * and loses its last lines.
-	 */
-	a1_display_write(a1, A1_VDE_TOP_V0_WIN_SIZE,
-			 (g.end_y - g.win_y) << 16 | g.sw);
-	a1_display_write(a1, A1_VDE_TOP_V0_AREA_X, g.end_x << 16);
-	a1_display_write(a1, A1_VDE_TOP_V0_AREA_Y, g.end_y << 16);
+			 (g->crop_w < mode->hdisplay ? A1_VDE_ZOOM_H : 0) |
+			 (g->crop_h < mode->vdisplay ? A1_VDE_ZOOM_V : 0));
+	a1_display_write(a1, A1_VDE_TOP_V0_AREA_X, g->end_x << 16);
+	a1_display_write(a1, A1_VDE_TOP_V0_AREA_Y, g->end_y << 16);
 
 	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM,
-			 A1_VDE_MIXER_V0 | (g.zoom ? A1_VDE_MIXER_ZOOM : 0));
+			 A1_VDE_MIXER_V0 | (g->zoom ? A1_VDE_MIXER_ZOOM : 0));
 	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0, A1_VDE_TOP_LAYER_V0);
-	a1->latch |= A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_V0_WIN;
+	a1->latch |= A1_VDE_TOP_SHADOW_APPLY;
 }
 
-static void a1_video_atomic_disable(struct drm_plane *plane,
-				    struct drm_atomic_commit *state)
+/* the CRTC's flush writes all windows at once */
+static void a1_video_atomic_update(struct drm_plane *plane,
+				   struct drm_atomic_commit *state)
 {
-	a1_video_hide(to_a1_display(plane->dev));
 }
 
 static const struct drm_plane_helper_funcs a1_video_helper_funcs = {
 	.atomic_check	= a1_video_atomic_check,
 	.atomic_update	= a1_video_atomic_update,
-	.atomic_disable	= a1_video_atomic_disable,
 };
 
 static const struct drm_plane_funcs a1_video_funcs = {
@@ -1322,13 +1477,67 @@ static int a1_display_crtc_atomic_check(struct drm_crtc *crtc,
 {
 	struct a1_display *a1 = to_a1_display(crtc->dev);
 	struct drm_crtc_state *crtc_state = drm_atomic_get_new_crtc_state(state, crtc);
+	struct a1_crtc_state *cs = to_a1_crtc_state(crtc_state);
+	struct drm_plane_state *plane_state;
+	struct drm_plane *plane;
 	unsigned long work;
+	unsigned int i;
+	int ret;
 
 	if (!crtc_state->enable)
 		return 0;
 
-	return a1_display_work_rate(a1, crtc_state->adjusted_mode.clock * 1000UL,
-				    &work);
+	ret = a1_display_work_rate(a1, crtc_state->adjusted_mode.clock * 1000UL,
+				   &work);
+	if (ret)
+		return ret;
+
+	/* a modeset brings all planes of the CRTC */
+	cs->video_changed = drm_atomic_crtc_needs_modeset(crtc_state);
+	for_each_new_plane_in_state(state, plane, plane_state, i) {
+		if (!a1_video_is_video(plane))
+			continue;
+		a1_video_read_plane(&cs->win[a1_video_index(plane)], plane_state);
+		cs->video_changed = true;
+	}
+
+	if (!cs->video_changed)
+		return 0;
+
+	return a1_video_layout(cs, &crtc_state->adjusted_mode);
+}
+
+static struct drm_crtc_state *a1_display_crtc_create_state(struct drm_crtc *crtc)
+{
+	struct a1_crtc_state *cs = kzalloc_obj(*cs);
+
+	if (!cs)
+		return ERR_PTR(-ENOMEM);
+
+	__drm_atomic_helper_crtc_state_init(&cs->base, crtc);
+
+	return &cs->base;
+}
+
+static struct drm_crtc_state *a1_display_crtc_duplicate_state(struct drm_crtc *crtc)
+{
+	struct a1_crtc_state *cs;
+
+	cs = kmemdup(to_a1_crtc_state(crtc->state), sizeof(*cs), GFP_KERNEL);
+	if (!cs)
+		return NULL;
+
+	__drm_atomic_helper_crtc_duplicate_state(crtc, &cs->base);
+	cs->video_changed = false;
+
+	return &cs->base;
+}
+
+static void a1_display_crtc_destroy_state(struct drm_crtc *crtc,
+					  struct drm_crtc_state *state)
+{
+	__drm_atomic_helper_crtc_destroy_state(state);
+	kfree(to_a1_crtc_state(state));
 }
 
 static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
@@ -1474,6 +1683,10 @@ static void a1_display_crtc_atomic_flush(struct drm_crtc *crtc,
 	struct a1_display *a1 = to_a1_display(crtc->dev);
 	struct drm_crtc_state *crtc_state = drm_atomic_get_new_crtc_state(state, crtc);
 
+	if (to_a1_crtc_state(crtc_state)->video_changed)
+		a1_video_program(a1, to_a1_crtc_state(crtc_state),
+				 &crtc_state->adjusted_mode);
+
 	if (a1->latch)
 		a1_display_apply(a1, a1->latch);
 	a1->latch = 0;
@@ -1524,9 +1737,9 @@ static const struct drm_crtc_funcs a1_display_crtc_funcs = {
 	.set_config		= drm_atomic_helper_set_config,
 	.page_flip		= drm_atomic_helper_page_flip,
 	.destroy		= drm_crtc_cleanup,
-	.atomic_create_state	= drm_atomic_helper_crtc_create_state,
-	.atomic_duplicate_state	= drm_atomic_helper_crtc_duplicate_state,
-	.atomic_destroy_state	= drm_atomic_helper_crtc_destroy_state,
+	.atomic_create_state	= a1_display_crtc_create_state,
+	.atomic_duplicate_state	= a1_display_crtc_duplicate_state,
+	.atomic_destroy_state	= a1_display_crtc_destroy_state,
 	.enable_vblank		= a1_display_enable_vblank,
 	.disable_vblank		= a1_display_disable_vblank,
 };
@@ -1675,6 +1888,33 @@ static int a1_display_clocks_get(struct a1_display *a1, struct device *dev)
 	return 0;
 }
 
+static int a1_video_plane_init(struct a1_display *a1, struct drm_plane *plane,
+			       unsigned int zpos)
+{
+	int ret;
+
+	drm_plane_helper_add(plane, &a1_video_helper_funcs);
+	ret = drm_universal_plane_init(&a1->drm, plane, 1, &a1_video_funcs,
+				       a1_video_formats,
+				       ARRAY_SIZE(a1_video_formats), NULL,
+				       DRM_PLANE_TYPE_OVERLAY, NULL);
+	if (ret)
+		return ret;
+
+	ret = drm_plane_create_color_properties(plane,
+						BIT(DRM_COLOR_YCBCR_BT601) |
+						BIT(DRM_COLOR_YCBCR_BT709) |
+						BIT(DRM_COLOR_YCBCR_BT2020),
+						BIT(DRM_COLOR_YCBCR_LIMITED_RANGE) |
+						BIT(DRM_COLOR_YCBCR_FULL_RANGE),
+						DRM_COLOR_YCBCR_BT709,
+						DRM_COLOR_YCBCR_LIMITED_RANGE);
+	if (ret)
+		return ret;
+
+	return drm_plane_create_zpos_immutable_property(plane, zpos);
+}
+
 static int a1_display_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -1749,28 +1989,11 @@ static int a1_display_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	drm_plane_helper_add(&a1->video, &a1_video_helper_funcs);
-	ret = drm_universal_plane_init(drm, &a1->video, 1, &a1_video_funcs,
-				       a1_video_formats,
-				       ARRAY_SIZE(a1_video_formats), NULL,
-				       DRM_PLANE_TYPE_OVERLAY, NULL);
-	if (ret)
-		return ret;
-
-	ret = drm_plane_create_color_properties(&a1->video,
-						BIT(DRM_COLOR_YCBCR_BT601) |
-						BIT(DRM_COLOR_YCBCR_BT709) |
-						BIT(DRM_COLOR_YCBCR_BT2020),
-						BIT(DRM_COLOR_YCBCR_LIMITED_RANGE) |
-						BIT(DRM_COLOR_YCBCR_FULL_RANGE),
-						DRM_COLOR_YCBCR_BT709,
-						DRM_COLOR_YCBCR_LIMITED_RANGE);
-	if (ret)
-		return ret;
-
-	ret = drm_plane_create_zpos_immutable_property(&a1->video, A1_ZPOS_VIDEO);
-	if (ret)
-		return ret;
+	for (i = 0; i < A1_VIDEO_PLANES; i++) {
+		ret = a1_video_plane_init(a1, &a1->video[i], A1_ZPOS_VIDEO + i);
+		if (ret)
+			return ret;
+	}
 
 	ret = drm_plane_create_zpos_immutable_property(&a1->plane, A1_ZPOS_PRIMARY);
 	if (ret)
