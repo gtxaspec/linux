@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config VIDEO_INGENIC_A1_JPEG
+	tristate "Ingenic A1 JPEG encoder"
+	depends on V4L_MEM2MEM_DRIVERS
+	depends on VIDEO_DEV
+	depends on MACH_A1 || COMPILE_TEST
+	depends on HAS_IOMEM && PM
+	select INGENIC_A1_VPU_LOCK
+	select MFD_SYSCON
+	select V4L2_JPEG_HELPER
+	select V4L2_MEM2MEM_DEV
+	select VIDEOBUF2_DMA_CONTIG
+	help
+	  This is a V4L2 memory-to-memory driver for the JPEG encoder of the
+	  Ingenic A1 SoC. It encodes NV12 and NV21 frames to baseline JPEG.
+
+	  Only one driver can have the block: enable this one in kernels
+	  that do not load another driver for the same device tree node.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called a1-jpeg.

@@ -3,3 +3,4 @@
 comment "Ingenic media platform drivers"
 
 source "drivers/media/platform/ingenic/a1-ipu/Kconfig"
+source "drivers/media/platform/ingenic/a1-jpeg/Kconfig"
