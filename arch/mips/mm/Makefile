@@ -47,3 +47,6 @@ obj-$(CONFIG_SCACHE_DEBUGFS)	+= sc-debugfs.o
 obj-$(CONFIG_DEBUG_VIRTUAL)	+= physaddr.o
 
 CFLAGS_c-r4k.o += $(CC_FLAGS_HOT)
+CFLAGS_cache.o += $(CC_FLAGS_HOT)
+CFLAGS_fault.o += $(CC_FLAGS_HOT)
+CFLAGS_tlb-r4k.o += $(CC_FLAGS_HOT)
