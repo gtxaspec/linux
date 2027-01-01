@@ -598,25 +598,15 @@ static unsigned int jz4740_mmc_poll_irq(struct jz4740_mmc_host *host,
 	return false;
 }
 
-static void jz4740_mmc_transfer_check_state(struct jz4740_mmc_host *host,
-	struct mmc_data *data)
+/* Call after DATA_TRAN_DONE: the error bits are not set before the end */
+static void jz4740_mmc_check_data_status(struct mmc_data *data, u32 status)
 {
-	int status;
-
-	status = readl(host->base + JZ_REG_MMC_STATUS);
-	if (status & JZ_MMC_STATUS_WRITE_ERROR_MASK) {
-		if (status & (JZ_MMC_STATUS_TIMEOUT_WRITE)) {
-			data->error = -ETIMEDOUT;
-		} else {
-			data->error = -EIO;
-		}
-	} else if (status & JZ_MMC_STATUS_READ_ERROR_MASK) {
-		if (status & (JZ_MMC_STATUS_TIMEOUT_READ)) {
-			data->error = -ETIMEDOUT;
-		} else {
-			data->error = -EIO;
-		}
-	}
+	if (status & (JZ_MMC_STATUS_TIMEOUT_WRITE |
+		      JZ_MMC_STATUS_TIMEOUT_READ))
+		data->error = -ETIMEDOUT;
+	else if (status & (JZ_MMC_STATUS_WRITE_ERROR_MASK |
+			   JZ_MMC_STATUS_READ_ERROR_MASK))
+		data->error = -EIO;
 }
 
 static bool jz4740_mmc_write_data(struct jz4740_mmc_host *host,
@@ -928,13 +918,13 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 			break;
 		}
 
-		jz4740_mmc_transfer_check_state(host, data);
-
 		timeout = jz4740_mmc_poll_irq(host, JZ_MMC_IRQ_DATA_TRAN_DONE);
 		if (unlikely(timeout)) {
 			host->state = JZ4740_MMC_STATE_SEND_STOP;
 			break;
 		}
+		jz4740_mmc_check_data_status(data,
+					     readl(host->base + JZ_REG_MMC_STATUS));
 		jz4740_mmc_write_irq_reg(host, JZ_MMC_IRQ_DATA_TRAN_DONE);
 		fallthrough;
 
@@ -977,8 +967,8 @@ static irqreturn_t jz_mmc_irq(int irq, void *devid)
 	struct mmc_command *cmd = host->cmd;
 	uint32_t irq_reg, status, tmp;
 
-	status = readl(host->base + JZ_REG_MMC_STATUS);
 	irq_reg = jz4740_mmc_read_irq_reg(host);
+	status = readl(host->base + JZ_REG_MMC_STATUS);
 
 	tmp = irq_reg;
 	irq_reg &= ~host->irq_mask;
@@ -1003,10 +993,8 @@ static irqreturn_t jz_mmc_irq(int irq, void *devid)
 				cmd->error = -ETIMEDOUT;
 			} else if (status & JZ_MMC_STATUS_CRC_RES_ERR) {
 				cmd->error = -EIO;
-			} else if (status & (JZ_MMC_STATUS_CRC_READ_ERROR |
-				    JZ_MMC_STATUS_CRC_WRITE_ERROR)) {
-				if (cmd->data)
-					cmd->data->error = -EIO;
+			} else if (cmd->data) {
+				jz4740_mmc_check_data_status(cmd->data, status);
 			}
 
 			jz4740_mmc_set_irq_enabled(host, irq_reg, false);
