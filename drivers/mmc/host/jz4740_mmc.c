@@ -565,8 +565,11 @@ static void jz4740_mmc_request_done(struct jz4740_mmc_host *host)
 
 	req = host->req;
 	data = req->data;
-	if (data)
+	if (data) {
 		jz4740_mmc_end_data(host, data);
+		if (!req->cmd->error && !data->error)
+			data->bytes_xfered = data->blocks * data->blksz;
+	}
 	host->req = NULL;
 
 	if (data && data->host_cookie == COOKIE_MAPPED)
@@ -657,7 +660,6 @@ static bool jz4740_mmc_write_data(struct jz4740_mmc_host *host,
 				--i;
 			}
 		}
-		data->bytes_xfered += miter->length;
 	}
 	sg_miter_stop(miter);
 
@@ -665,7 +667,6 @@ static bool jz4740_mmc_write_data(struct jz4740_mmc_host *host,
 
 poll_timeout:
 	miter->consumed = (void *)buf - miter->addr;
-	data->bytes_xfered += miter->consumed;
 	sg_miter_stop(miter);
 
 	return true;
@@ -719,7 +720,6 @@ static bool jz4740_mmc_read_data(struct jz4740_mmc_host *host,
 				memcpy(buf, &d, i);
 			}
 		}
-		data->bytes_xfered += miter->length;
 	}
 	sg_miter_stop(miter);
 
@@ -736,7 +736,6 @@ static bool jz4740_mmc_read_data(struct jz4740_mmc_host *host,
 
 poll_timeout:
 	miter->consumed = (void *)buf - miter->addr;
-	data->bytes_xfered += miter->consumed;
 	sg_miter_stop(miter);
 
 	return true;
@@ -914,7 +913,6 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 				data->error = ret;
 				goto data_done;
 			}
-			data->bytes_xfered = data->blocks * data->blksz;
 		} else if (data->flags & MMC_DATA_READ)
 			/* Use PIO if DMA is not enabled.
 			 * Data transfer direction was defined before
