@@ -513,6 +513,16 @@
 		clocks = <&cgu T23_CLK_AES>;
 	};
 
+	rsa: crypto@134c0000 {
+		compatible = "ingenic,t23-rsa", "ingenic,t31-rsa";
+		reg = <0x134c0000 0x100>;
+
+		clocks = <&cgu T23_CLK_RSA>;
+		assigned-clocks = <&cgu T23_CLK_RSA>;
+		assigned-clock-parents = <&cgu T23_CLK_MPLL>;
+		assigned-clock-rates = <400000000>;
+	};
+
 	aic: audio-controller@10020000 {
 		compatible = "ingenic,t23-aic";
 		reg = <0x10020000 0x70>;

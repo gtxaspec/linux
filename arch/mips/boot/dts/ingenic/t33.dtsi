@@ -484,6 +484,16 @@
 		clocks = <&cgu T32_CLK_AES>;
 	};
 
+	rsa: crypto@134c0000 {
+		compatible = "ingenic,t33-rsa";
+		reg = <0x134c0000 0x100>;
+
+		clocks = <&cgu T32_CLK_RSA>;
+		assigned-clocks = <&cgu T32_CLK_RSA>;
+		assigned-clock-parents = <&cgu T32_CLK_MPLL>;
+		assigned-clock-rates = <400000000>;
+	};
+
 	des: crypto@10061000 {
 		compatible = "ingenic,t33-des";
 		reg = <0x10061000 0x38>;

@@ -589,6 +589,16 @@
 		clocks = <&cgu T41_CLK_AES>;
 	};
 
+	rsa: crypto@134c0000 {
+		compatible = "ingenic,t41-rsa", "ingenic,t31-rsa";
+		reg = <0x134c0000 0x100>;
+
+		clocks = <&cgu T41_CLK_RSA>;
+		assigned-clocks = <&cgu T41_CLK_RSA>;
+		assigned-clock-parents = <&cgu T41_CLK_MPLL>;
+		assigned-clock-rates = <400000000>;
+	};
+
 	otg_phy: usb-phy@10060000 {
 		compatible = "ingenic,t41-phy", "ingenic,t32-phy";
 		reg = <0x10060000 0x1000>;
