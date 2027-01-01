@@ -2,9 +2,11 @@
 /*
  * Ingenic T-series RSA engine
  *
- * The engine computes x^y mod n for 1024 or 2048-bit operands, fed word by
- * word through the RSAE, RSAN and RSAM ports. It always runs the full operand
- * width: a run takes 5.1 ms at 1024 bits and 20.5 ms at 2048 bits at 400 MHz
+ * The engine computes x^y mod n, fed word by word through the RSAE, RSAN and
+ * RSAM ports, for 1024 or 2048-bit operands, or on the T33, which has another
+ * register layout, for any whole number of words from 96 to 2048 bits. The
+ * T31 engine always runs the full operand width: a run takes 5.1 ms at
+ * 1024 bits and 20.5 ms at 2048 bits at 400 MHz
  * whatever the exponent, against 0.8 and 2.6 ms for a public operation in
  * software but 20.7 and 137 ms for a private one. So only private-key
  * operations (decryption, signing) go to the engine; public-key operations
@@ -44,14 +46,35 @@
 #define RSAC_2048		BIT(7)
 #define RSAC_OUT_BUSY		BIT(9)
 
+/* T33: RSAC holds the modulus size in words and the start bit */
+#define RSA_T33_RSACLR		0x14
+#define RSA_T33_RSAINFO		0x18
+
+#define T33_RSAC_START		BIT(0)
+#define T33_RSAC_WORDS		GENMASK(10, 4)
+#define T33_RSAINFO_DONE	BIT(0)	/* the same bits clear in RSACLR */
+#define T33_RSAINFO_N_DONE	BIT(4)
+
 #define RSA_MAX_WORDS		64
 #define RSA_MAX_BYTES		(RSA_MAX_WORDS * 4)
 #define RSA_TIMEOUT_US		20000
+
+struct ing_rsa_dev;
+struct ing_rsa_ctx;
+
+struct ing_rsa_soc {
+	/* @out gets the result, right aligned in ing_rsa_words() words */
+	int (*run)(struct ing_rsa_dev *rd, const struct ing_rsa_ctx *ctx,
+		   const u8 *in, unsigned int in_len, u8 *out);
+	bool any_size;
+};
 
 struct ing_rsa_dev {
 	struct device *dev;
 	void __iomem *base;
 	struct clk *clk;
+	const struct ing_rsa_soc *soc;
+	bool dead;
 };
 
 struct ing_rsa_ctx {
@@ -77,10 +100,20 @@ static void ing_rsa_put(struct ing_rsa_dev *rd, unsigned int reg, const u8 *v,
 		writel(get_unaligned_be32(buf + 4 * i), rd->base + reg);
 }
 
+/* the width of the result */
+static unsigned int ing_rsa_words(const struct ing_rsa_dev *rd,
+				  const struct ing_rsa_ctx *ctx)
+{
+	if (rd->soc->any_size)
+		return ctx->n_sz / 4;
+
+	return ctx->n_sz > 128 ? 64 : 32;
+}
+
 static int ing_rsa_run(struct ing_rsa_dev *rd, const struct ing_rsa_ctx *ctx,
 		       const u8 *in, unsigned int in_len, u8 *out)
 {
-	unsigned int words = ctx->n_sz > 128 ? 64 : 32;
+	unsigned int words = ing_rsa_words(rd, ctx);
 	u32 st, rsac;
 	int i, ret;
 
@@ -117,6 +150,53 @@ out:
 	/* clear the done flags and the operand ports for the next run */
 	writel(RSAC_PRE_DONE | BIT(3) | RSAC_MAIN_DONE | BIT(6), rd->base + RSA_RSAC);
 	writel(RSAC_PS_DEF, rd->base + RSA_RSAC);
+
+	return ret;
+}
+
+static int ing_rsa_run_t33(struct ing_rsa_dev *rd,
+			   const struct ing_rsa_ctx *ctx,
+			   const u8 *in, unsigned int in_len, u8 *out)
+{
+	unsigned int words = ing_rsa_words(rd, ctx);
+	u32 st, rsac;
+	int i, ret;
+
+	rsac = readl(rd->base + RSA_RSAC);
+	rsac &= ~(T33_RSAC_WORDS | T33_RSAC_START);
+	rsac |= FIELD_PREP(T33_RSAC_WORDS, words);
+	writel(rsac, rd->base + RSA_RSAC);
+
+	/* message and exponent are always 64 words, the modulus is not */
+	ing_rsa_put(rd, RSA_RSAM, in, in_len, RSA_MAX_WORDS);
+	ing_rsa_put(rd, RSA_RSAE, ctx->d, ctx->d_sz, RSA_MAX_WORDS);
+	ing_rsa_put(rd, RSA_RSAN, ctx->n, ctx->n_sz, words);
+
+	ret = readl_poll_timeout_atomic(rd->base + RSA_T33_RSAINFO, st,
+					st & T33_RSAINFO_N_DONE, 0,
+					RSA_TIMEOUT_US);
+	if (ret)
+		goto out;
+	writel(T33_RSAINFO_N_DONE, rd->base + RSA_T33_RSACLR);
+
+	writel(rsac | T33_RSAC_START, rd->base + RSA_RSAC);
+	ret = readl_poll_timeout_atomic(rd->base + RSA_T33_RSAINFO, st,
+					st & T33_RSAINFO_DONE, 0,
+					RSA_TIMEOUT_US);
+	if (ret)
+		goto out;
+
+	/* the result comes out least significant word first */
+	for (i = words - 1; i >= 0; i--)
+		put_unaligned_be32(readl(rd->base + RSA_RSAP), out + 4 * i);
+out:
+	writel(T33_RSAINFO_DONE | T33_RSAINFO_N_DONE,
+	       rd->base + RSA_T33_RSACLR);
+	writel(rsac, rd->base + RSA_RSAC);
+
+	/* no reset is known for half loaded operand ports */
+	if (ret)
+		rd->dead = true;
 
 	return ret;
 }
@@ -162,7 +242,8 @@ static int ing_rsa_crypt(struct akcipher_request *req, bool dec)
 	int ret;
 
 	/* the engine takes the same time for any exponent: only the private one pays */
-	if (!rd || !ctx->hw || !dec || !ctx->d_sz || req->src_len > ctx->n_sz)
+	if (!rd || rd->dead || !ctx->hw || !dec || !ctx->d_sz ||
+	    req->src_len > ctx->n_sz)
 		return ing_rsa_fallback(req, dec);
 	if (req->dst_len < ctx->n_sz) {
 		req->dst_len = ctx->n_sz;
@@ -180,13 +261,13 @@ static int ing_rsa_crypt(struct akcipher_request *req, bool dec)
 		mutex_unlock(&ingenic_crypto_lock);
 		return -EINVAL;
 	}
-	ret = ing_rsa_run(rd, ctx, in, req->src_len, out);
+	ret = rd->soc->run(rd, ctx, in, req->src_len, out);
 	mutex_unlock(&ingenic_crypto_lock);
 	if (ret)
 		return ing_rsa_fallback(req, dec);
 
 	sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, ctx->n_sz),
-			    out + (ctx->n_sz > 128 ? 256 : 128) - ctx->n_sz,
+			    out + ing_rsa_words(rd, ctx) * 4 - ctx->n_sz,
 			    ctx->n_sz);
 	req->dst_len = ctx->n_sz;
 
@@ -219,9 +300,13 @@ static void ing_rsa_set_hw(struct ing_rsa_ctx *ctx, const struct rsa_key *k)
 	ing_rsa_strip(&n, &n_sz);
 	ing_rsa_strip(&d, &d_sz);
 
-	/* the pre-processing of a smaller modulus never completes */
-	ctx->hw = (n_sz == 128 || n_sz == 256) && d_sz && d_sz <= n_sz &&
-		  (n[n_sz - 1] & 1);
+	if (ing_rsa->soc->any_size)
+		ctx->hw = n_sz >= 12 && n_sz <= RSA_MAX_BYTES &&
+			  IS_ALIGNED(n_sz, 4) && (n[0] & 0x80);
+	else
+		/* a smaller modulus never gets through the pre-processing */
+		ctx->hw = n_sz == 128 || n_sz == 256;
+	ctx->hw = ctx->hw && d_sz && d_sz <= n_sz && (n[n_sz - 1] & 1);
 	if (!ctx->hw)
 		return;
 
@@ -321,6 +406,7 @@ static int ing_rsa_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	rd->dev = dev;
+	rd->soc = of_device_get_match_data(dev);
 	rd->base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(rd->base))
 		return PTR_ERR(rd->base);
@@ -344,8 +430,18 @@ static void ing_rsa_remove(struct platform_device *pdev)
 	ing_rsa = NULL;
 }
 
+static const struct ing_rsa_soc ing_rsa_t31 = {
+	.run = ing_rsa_run,
+};
+
+static const struct ing_rsa_soc ing_rsa_t33 = {
+	.run = ing_rsa_run_t33,
+	.any_size = true,
+};
+
 static const struct of_device_id ing_rsa_of_match[] = {
-	{ .compatible = "ingenic,t31-rsa" },
+	{ .compatible = "ingenic,t31-rsa", .data = &ing_rsa_t31 },
+	{ .compatible = "ingenic,t33-rsa", .data = &ing_rsa_t33 },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, ing_rsa_of_match);
