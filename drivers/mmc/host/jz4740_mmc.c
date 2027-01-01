@@ -132,6 +132,7 @@ enum jz4740_mmc_state {
 	JZ4740_MMC_STATE_READ_RESPONSE,
 	JZ4740_MMC_STATE_TRANSFER_DATA,
 	JZ4740_MMC_STATE_SEND_STOP,
+	JZ4740_MMC_STATE_STOP_RESPONSE,
 	JZ4740_MMC_STATE_DONE,
 };
 
@@ -598,6 +599,15 @@ static unsigned int jz4740_mmc_poll_irq(struct jz4740_mmc_host *host,
 	return false;
 }
 
+static void jz4740_mmc_check_response_status(struct mmc_command *cmd,
+					     u32 status)
+{
+	if (status & JZ_MMC_STATUS_TIMEOUT_RES)
+		cmd->error = -ETIMEDOUT;
+	else if (status & JZ_MMC_STATUS_CRC_RES_ERR)
+		cmd->error = -EIO;
+}
+
 /* Call after DATA_TRAN_DONE: the error bits are not set before the end */
 static void jz4740_mmc_check_data_status(struct mmc_data *data, u32 status)
 {
@@ -749,6 +759,7 @@ static void jz4740_mmc_timeout(struct timer_list *t)
 	case JZ4740_MMC_STATE_SEND_STOP:
 		host->req->data->error = -ETIMEDOUT;
 		break;
+	case JZ4740_MMC_STATE_STOP_RESPONSE:
 	case JZ4740_MMC_STATE_DONE:
 		host->req->stop->error = -ETIMEDOUT;
 		break;
@@ -939,7 +950,26 @@ data_done:
 		if (!req->stop)
 			break;
 
+		jz4740_mmc_write_irq_reg(host, JZ_MMC_IRQ_END_CMD_RES |
+					       JZ_MMC_IRQ_PRG_DONE);
 		jz4740_mmc_send_command(host, req->stop);
+
+		timeout = jz4740_mmc_poll_irq(host, JZ_MMC_IRQ_END_CMD_RES);
+		if (timeout) {
+			host->state = JZ4740_MMC_STATE_STOP_RESPONSE;
+			break;
+		}
+		jz4740_mmc_check_response_status(req->stop,
+						 readl(host->base +
+						       JZ_REG_MMC_STATUS));
+		jz4740_mmc_write_irq_reg(host, JZ_MMC_IRQ_END_CMD_RES);
+		fallthrough;
+
+	case JZ4740_MMC_STATE_STOP_RESPONSE:
+		if (req->stop->error)
+			break;
+
+		jz4740_mmc_read_response(host, req->stop);
 
 		if (mmc_resp_type(req->stop) & MMC_RSP_BUSY) {
 			timeout = jz4740_mmc_poll_irq(host,
@@ -989,13 +1019,9 @@ static irqreturn_t jz_mmc_irq(int irq, void *devid)
 		if (test_and_clear_bit(0, &host->waiting)) {
 			timer_delete(&host->timeout_timer);
 
-			if (status & JZ_MMC_STATUS_TIMEOUT_RES) {
-				cmd->error = -ETIMEDOUT;
-			} else if (status & JZ_MMC_STATUS_CRC_RES_ERR) {
-				cmd->error = -EIO;
-			} else if (cmd->data) {
+			jz4740_mmc_check_response_status(cmd, status);
+			if (!cmd->error && cmd->data)
 				jz4740_mmc_check_data_status(cmd->data, status);
-			}
 
 			jz4740_mmc_set_irq_enabled(host, irq_reg, false);
 			jz4740_mmc_write_irq_reg(host, irq_reg);
