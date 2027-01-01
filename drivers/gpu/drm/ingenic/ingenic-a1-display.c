@@ -8,8 +8,9 @@
  * windows of its video layer V0. The video layer lies below the graphics layer,
  * so it shows where the primary plane is transparent (ARGB1555, or no primary
  * plane at all). One plane alone is scaled up, not down. Several planes are not
- * scaled and must not overlap. The second video layer and the colour tuning
- * stages of the engine are not used.
+ * scaled. A plane that lies on top of others is shown by one of the two windows
+ * of the second video layer, V1, which is above V0. The colour tuning stages of
+ * the engine are not used.
  *
  * Memory bandwidth: the layer is read from DRAM with no compression. A
  * 3840x2160 at 30 Hz XRGB8888 layer needs about 1 GB/s; with a heavy writer
@@ -81,6 +82,7 @@
 #define A1_VDE_TOP_MODULE_EN		0x0040
 #define A1_VDE_TOP_LAYER_EN		0x0044
 #define A1_VDE_TOP_LAYER_V0		BIT(0)
+#define A1_VDE_TOP_LAYER_V1		BIT(4)
 #define A1_VDE_TOP_LAYER_G		BIT(8)
 #define A1_VDE_TOP_LAYER_M		BIT(12)
 #define A1_VDE_LAYER_DISPLAY_SIZE(n)	(0x0050 + (n) * 4)
@@ -97,6 +99,12 @@
 #define A1_VDE_WIN_Y_STRIDE		0x0c
 #define A1_VDE_WIN_UV_ADDR		0x10
 #define A1_VDE_WIN_UV_STRIDE		0x14
+/* V1 has two windows, with the size before the start, unlike V0 */
+#define A1_VDE_TOP_V1_FMT		0x0580
+#define A1_VDE_TOP_V1_WIN(n)		(0x0590 + (n) * 0x20)
+#define A1_VDE_TOP_V1_WINDOWS		2
+#define A1_VDE_V1_WIN_SIZE		0x00
+#define A1_VDE_V1_WIN_START		0x04
 #define A1_VDE_TOP_G_FMT		0x0624
 #define A1_VDE_TOP_G_ADDR		0x063c
 #define A1_VDE_TOP_G_STRIDE		0x0640
@@ -308,7 +316,10 @@ struct a1_crtc_state {
 	/* the planes that show, in the order of V0's windows */
 	u8 v0[A1_VIDEO_PLANES];
 	unsigned int v0_count;
-	/* of the layer: the first window's is what one plane alone needs */
+	/* and in V1's */
+	u8 v1[A1_VDE_TOP_V1_WINDOWS];
+	unsigned int v1_count;
+	/* of V0: crop and zoom, and the window if it has only one */
 	struct a1_video_geometry geometry;
 	/* the flush writes the windows */
 	bool video_changed;
@@ -839,14 +850,31 @@ static bool a1_video_plain(const struct a1_window *win)
 	       !((dst->x1 | dst->y1 | dst->x2 | dst->y2) & 1);
 }
 
-/* which planes show in which window */
+static bool a1_video_overlaps_any(const struct a1_crtc_state *cs,
+				  const struct a1_window *win,
+				  const u8 *planes, unsigned int count)
+{
+	unsigned int i;
+
+	for (i = 0; i < count; i++)
+		if (a1_video_overlap(win, &cs->win[planes[i]]))
+			return true;
+
+	return false;
+}
+
+/*
+ * Which planes show in which window. From the bottom up: a plane that covers
+ * none below it goes to V0, one that does to V1, unless what it covers is in V1.
+ */
 static int a1_video_layout(struct a1_crtc_state *cs,
 			   const struct drm_display_mode *mode)
 {
 	const struct a1_window *first = NULL;
-	unsigned int i, j;
+	unsigned int i;
 
 	cs->v0_count = 0;
+	cs->v1_count = 0;
 	for (i = 0; i < A1_VIDEO_PLANES; i++) {
 		const struct a1_window *win = &cs->win[i];
 
@@ -861,11 +889,18 @@ static int a1_video_layout(struct a1_crtc_state *cs,
 			 win->format != first->format)
 			return -EINVAL;
 
-		for (j = 0; j < cs->v0_count; j++)
-			if (a1_video_overlap(win, &cs->win[cs->v0[j]]))
-				return -EINVAL;
+		if (a1_video_overlaps_any(cs, win, cs->v1, cs->v1_count))
+			return -EINVAL;
 
-		cs->v0[cs->v0_count++] = i;
+		if (!a1_video_overlaps_any(cs, win, cs->v0, cs->v0_count)) {
+			cs->v0[cs->v0_count++] = i;
+			continue;
+		}
+
+		/* V1 does not scale */
+		if (cs->v1_count == A1_VDE_TOP_V1_WINDOWS || !a1_video_plain(win))
+			return -EINVAL;
+		cs->v1[cs->v1_count++] = i;
 	}
 
 	if (!cs->v0_count)
@@ -888,15 +923,53 @@ static int a1_video_layout(struct a1_crtc_state *cs,
 	return 0;
 }
 
-static void a1_video_write_window(struct a1_display *a1, u32 base, u32 x, u32 y,
-				  u32 w, u32 h, const struct a1_window *win)
+/* the words of a window after its start and size, the same in both layers */
+static void a1_video_write_buffer(struct a1_display *a1, u32 base,
+				  const struct a1_window *win)
 {
-	a1_display_write(a1, base + A1_VDE_WIN_START, y << 16 | x);
-	a1_display_write(a1, base + A1_VDE_WIN_SIZE, h << 16 | w);
 	a1_display_write(a1, base + A1_VDE_WIN_Y_ADDR, win ? win->y_addr : 0);
 	a1_display_write(a1, base + A1_VDE_WIN_Y_STRIDE, win ? win->y_pitch : 0);
 	a1_display_write(a1, base + A1_VDE_WIN_UV_ADDR, win ? win->uv_addr : 0);
 	a1_display_write(a1, base + A1_VDE_WIN_UV_STRIDE, win ? win->uv_pitch : 0);
+}
+
+static void a1_video_write_window(struct a1_display *a1, unsigned int n, u32 x,
+				  u32 y, u32 w, u32 h, const struct a1_window *win)
+{
+	u32 base = A1_VDE_TOP_V0_WIN(n);
+
+	a1_display_write(a1, base + A1_VDE_WIN_START, y << 16 | x);
+	a1_display_write(a1, base + A1_VDE_WIN_SIZE, h << 16 | w);
+	a1_video_write_buffer(a1, base, win);
+}
+
+static void a1_video_program_v1(struct a1_display *a1,
+				const struct a1_crtc_state *cs, u32 format)
+{
+	u32 queue = 64;
+	unsigned int i;
+
+	for (i = 0; i < A1_VDE_TOP_V1_WINDOWS; i++) {
+		const struct a1_window *win = i < cs->v1_count ?
+					      &cs->win[cs->v1[i]] : NULL;
+		u32 base = A1_VDE_TOP_V1_WIN(i);
+		u32 start = 0, size = 0;
+
+		if (win) {
+			start = win->dst.y1 << 16 | win->dst.x1;
+			size = drm_rect_height(&win->dst) << 16 |
+			       drm_rect_width(&win->dst);
+			queue = min_t(u32, queue, drm_rect_width(&win->dst));
+		}
+		a1_display_write(a1, base + A1_VDE_V1_WIN_SIZE, size);
+		a1_display_write(a1, base + A1_VDE_V1_WIN_START, start);
+		a1_video_write_buffer(a1, base, win);
+	}
+
+	if (cs->v1_count)
+		a1_display_write(a1, A1_VDE_TOP_V1_FMT, queue << 16 | format);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_V1,
+			  cs->v1_count ? A1_VDE_TOP_LAYER_V1 : 0);
 }
 
 static void a1_video_hide(struct a1_display *a1)
@@ -924,30 +997,33 @@ static void a1_video_program(struct a1_display *a1, const struct a1_crtc_state *
 	unsigned int i;
 
 	for (i = cs->v0_count; i < A1_VDE_TOP_V0_WINDOWS; i++)
-		a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(i), 0, 0, 0, 0, NULL);
+		a1_video_write_window(a1, i, 0, 0, 0, 0, NULL);
 
-	if (!cs->v0_count) {
+	/* V1 has windows only over one of V0 */
+	first = cs->v0_count ? &cs->win[cs->v0[0]] : NULL;
+	format = first && first->format == DRM_FORMAT_NV21 ?
+		 A1_VDE_V0_FMT_NV21 : A1_VDE_V0_FMT_NV12;
+	a1_video_program_v1(a1, cs, format);
+
+	if (!first) {
 		a1_video_hide(a1);
 		return;
 	}
-
-	first = &cs->win[cs->v0[0]];
 
 	if (cs->v0_count == 1) {
 		/*
 		 * A window that reaches below the area's end underflows on
 		 * every frame and loses its last lines.
 		 */
-		a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(0), g->win_x, g->win_y,
-				      g->sw, g->end_y - g->win_y, first);
+		a1_video_write_window(a1, 0, g->win_x, g->win_y, g->sw,
+				      g->end_y - g->win_y, first);
 		queue = min(queue, g->sw);
 	} else {
 		for (i = 0; i < cs->v0_count; i++) {
 			const struct a1_window *win = &cs->win[cs->v0[i]];
 			u32 w = drm_rect_width(&win->dst);
 
-			a1_video_write_window(a1, A1_VDE_TOP_V0_WIN(i),
-					      win->dst.x1, win->dst.y1, w,
+			a1_video_write_window(a1, i, win->dst.x1, win->dst.y1, w,
 					      drm_rect_height(&win->dst), win);
 			queue = min(queue, w);
 		}
@@ -956,7 +1032,6 @@ static void a1_video_program(struct a1_display *a1, const struct a1_crtc_state *
 	a1_video_set_csc(a1, first);
 
 	/* the upper half is a fetch length, which no window may be narrower than */
-	format = first->format == DRM_FORMAT_NV21 ? A1_VDE_V0_FMT_NV21 : A1_VDE_V0_FMT_NV12;
 	a1_display_write(a1, A1_VDE_TOP_V0_FMT, queue << 16 | format);
 	a1_display_write(a1, A1_VDE_LAYER_DISPLAY_SIZE(0), g->crop_h << 16 | g->crop_w);
 	a1_display_write(a1, A1_VDE_CROP_SIZE, g->crop_h << 16 | g->crop_w);
@@ -1656,7 +1731,8 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 	a1->underflows = 0;
 
 	/* the layer is off while the engine still takes the write: a re-enable starts clean */
-	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0 | A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M, 0);
+	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0 | A1_VDE_TOP_LAYER_V1 |
+			  A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M, 0);
 	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM, 0);
 	a1_display_engine_stop(a1);
 
