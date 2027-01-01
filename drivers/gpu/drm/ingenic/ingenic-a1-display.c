@@ -7,10 +7,11 @@
  * HDMI transmitter, a cursor plane, its mouse layer, and 30 overlay planes, the
  * windows of its video layer V0. The video layer lies below the graphics layer,
  * so it shows where the primary plane is transparent (ARGB1555, or no primary
- * plane at all). One plane alone is scaled up, not down. Several planes are not
- * scaled. A plane that lies on top of others is shown by one of the two windows
- * of the second video layer, V1, which is above V0. The colour tuning stages of
- * the engine are not used.
+ * plane at all). It is scaled up, not down, and as a whole: one plane alone by
+ * any factor, several only all by the same one, with rectangles that divide by
+ * it. A plane that lies on top of others is shown, unscaled, by one of the two
+ * windows of the second video layer, V1, which is above V0. The colour tuning
+ * stages of the engine are not used.
  *
  * Memory bandwidth: the layer is read from DRAM with no compression. A
  * 3840x2160 at 30 Hz XRGB8888 layer needs about 1 GB/s; with a heavy writer
@@ -863,6 +864,67 @@ static bool a1_video_overlaps_any(const struct a1_crtc_state *cs,
 	return false;
 }
 
+/* from screen to canvas pixels, which have to come out whole and even */
+static int a1_video_to_canvas(u32 pos, u32 crop, u32 screen, u32 *canvas)
+{
+	if (pos * crop % screen || (pos * crop / screen) & 1)
+		return -EINVAL;
+
+	*canvas = pos * crop / screen;
+
+	return 0;
+}
+
+/*
+ * The canvas of several windows: nothing rounds, every window is its buffer,
+ * at a place that is exactly its plane's after the zoom. The first window
+ * gives the factor.
+ */
+static int a1_video_common_geometry(struct a1_crtc_state *cs,
+				    const struct drm_display_mode *mode)
+{
+	u32 hd = mode->hdisplay, vd = mode->vdisplay;
+	const struct a1_window *win = &cs->win[cs->v0[0]];
+	u32 crop_w, crop_h, x, y;
+	unsigned int i;
+
+	if (a1_video_to_canvas(drm_rect_width(&win->src) >> 16, hd,
+			       drm_rect_width(&win->dst), &crop_w) ||
+	    a1_video_to_canvas(drm_rect_height(&win->src) >> 16, vd,
+			       drm_rect_height(&win->dst), &crop_h))
+		return -EINVAL;
+
+	for (i = 0; i < cs->v0_count; i++) {
+		u32 sw, sh;
+
+		win = &cs->win[cs->v0[i]];
+		sw = drm_rect_width(&win->src) >> 16;
+		sh = drm_rect_height(&win->src) >> 16;
+
+		if ((drm_rect_width(&win->src) | drm_rect_height(&win->src)) & 0xffff ||
+		    (sw | sh) & 1 ||
+		    sw * hd != drm_rect_width(&win->dst) * crop_w ||
+		    sh * vd != drm_rect_height(&win->dst) * crop_h ||
+		    a1_video_to_canvas(win->dst.x1, crop_w, hd, &x) ||
+		    a1_video_to_canvas(win->dst.y1, crop_h, vd, &y))
+			return -EINVAL;
+	}
+
+	cs->geometry = (struct a1_video_geometry) {
+		.crop_w = crop_w,
+		.crop_h = crop_h,
+		.end_x = crop_w,
+		.end_y = crop_h,
+		.zoom = crop_w < hd || crop_h < vd,
+	};
+
+	if (cs->geometry.zoom && (crop_w < A1_VDE_V0_MIN_CANVAS_W ||
+				  crop_h < A1_VDE_V0_MIN_CANVAS_H))
+		return -EINVAL;
+
+	return 0;
+}
+
 /*
  * Which planes show in which window. From the bottom up: a plane that covers
  * none below it goes to V0, one that does to V1, unless what it covers is in V1.
@@ -909,21 +971,9 @@ static int a1_video_layout(struct a1_crtc_state *cs,
 	if (cs->v0_count == 1)
 		return a1_video_geometry(first, mode, &cs->geometry);
 
-	for (i = 0; i < cs->v0_count; i++)
-		if (!a1_video_plain(&cs->win[cs->v0[i]]))
-			return -EINVAL;
-
-	cs->geometry = (struct a1_video_geometry) {
-		.crop_w = mode->hdisplay,
-		.crop_h = mode->vdisplay,
-		.end_x = mode->hdisplay,
-		.end_y = mode->vdisplay,
-	};
-
-	return 0;
+	return a1_video_common_geometry(cs, mode);
 }
 
-/* the words of a window after its start and size, the same in both layers */
 static void a1_video_write_buffer(struct a1_display *a1, u32 base,
 				  const struct a1_window *win)
 {
@@ -1021,10 +1071,13 @@ static void a1_video_program(struct a1_display *a1, const struct a1_crtc_state *
 	} else {
 		for (i = 0; i < cs->v0_count; i++) {
 			const struct a1_window *win = &cs->win[cs->v0[i]];
-			u32 w = drm_rect_width(&win->dst);
+			u32 w = drm_rect_width(&win->src) >> 16;
 
-			a1_video_write_window(a1, i, win->dst.x1, win->dst.y1, w,
-					      drm_rect_height(&win->dst), win);
+			a1_video_write_window(a1, i,
+					      win->dst.x1 * g->crop_w / mode->hdisplay,
+					      win->dst.y1 * g->crop_h / mode->vdisplay,
+					      w, drm_rect_height(&win->src) >> 16,
+					      win);
 			queue = min(queue, w);
 		}
 	}
