@@ -24,6 +24,7 @@
 
 #include <linux/bits.h>
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/dma-buf.h>
 #include <linux/dma-mapping.h>
 #include <linux/math64.h>
@@ -191,6 +192,8 @@
  * has stalled, not for one that misses a few latches under memory load.
  */
 #define A1_VDE_LATCH_WAIT		60
+/* several frames of the slowest mode */
+#define A1_VDE_STALL_MS			250
 
 #define A1_VDE_PITCH_ALIGN		8
 #define A1_VDE_MAX_CLOCK		297000
@@ -1540,6 +1543,41 @@ static void a1_display_crtc_destroy_state(struct drm_crtc *crtc,
 	kfree(to_a1_crtc_state(state));
 }
 
+static void a1_display_engine_start(struct a1_display *a1)
+{
+	/* a stop of the DMA ends here */
+	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 0);
+	a1_display_write(a1, A1_VDE_DMA_STOP_MODE, A1_VDE_DMA_STOP_MODE_RESET);
+
+	a1_display_write(a1, A1_VDE_TOP_WRITE_SEL0, 0xffffffff);
+	a1_display_write(a1, A1_VDE_TOP_WRITE_SEL1, 0xffffffff);
+	a1_display_write(a1, A1_VDE_TOP_READ_SEL0, 0xffffffff);
+	a1_display_write(a1, A1_VDE_TOP_READ_SEL1, 0xffffffff);
+
+	a1_display_set_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
+	a1_display_set_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
+}
+
+/*
+ * The layers have to be off. Let the DMA come to a stop: a reset of the engine
+ * would reset the HDMI transmitter behind it as well, and its PHY.
+ */
+static void a1_display_engine_stop(struct a1_display *a1)
+{
+	u32 val;
+
+	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY);
+	a1_display_clear_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
+	a1_display_clear_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
+	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY);
+
+	a1_display_write(a1, A1_VDE_DMA_STOP_MODE, 1);
+	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 1);
+	if (readl_poll_timeout(a1->base + A1_VDE_DMA_STOP_STATE, val, val == 1,
+			       1000, 100000))
+		drm_warn(&a1->drm, "The DMA does not stop\n");
+}
+
 static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 					  struct drm_atomic_commit *state)
 {
@@ -1577,17 +1615,7 @@ static void a1_display_crtc_atomic_enable(struct drm_crtc *crtc,
 	a1_display_write(a1, A1_VDE_M_PARA3, A1_VDE_PARA3_PIXEL_ALPHA);
 	a1_display_write(a1, A1_VDE_M_PARA4, A1_VDE_G_PARA4_KEY_OFF);
 
-	/* a stop of the DMA, from a CRTC disable, ends here */
-	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 0);
-	a1_display_write(a1, A1_VDE_DMA_STOP_MODE, A1_VDE_DMA_STOP_MODE_RESET);
-
-	a1_display_write(a1, A1_VDE_TOP_WRITE_SEL0, 0xffffffff);
-	a1_display_write(a1, A1_VDE_TOP_WRITE_SEL1, 0xffffffff);
-	a1_display_write(a1, A1_VDE_TOP_READ_SEL0, 0xffffffff);
-	a1_display_write(a1, A1_VDE_TOP_READ_SEL1, 0xffffffff);
-
-	a1_display_set_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
-	a1_display_set_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
+	a1_display_engine_start(a1);
 
 	/*
 	 * The zoom's tables take the writes only with the engine on. Until a
@@ -1611,7 +1639,6 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 					   struct drm_atomic_commit *state)
 {
 	struct a1_display *a1 = to_a1_display(crtc->dev);
-	u32 val;
 
 	/* an event that still waits for the latch goes out now */
 	spin_lock_irq(&crtc->dev->event_lock);
@@ -1631,20 +1658,7 @@ static void a1_display_crtc_atomic_disable(struct drm_crtc *crtc,
 	/* the layer is off while the engine still takes the write: a re-enable starts clean */
 	a1_display_layers(a1, A1_VDE_TOP_LAYER_V0 | A1_VDE_TOP_LAYER_G | A1_VDE_TOP_LAYER_M, 0);
 	a1_display_mixer(a1, A1_VDE_MIXER_V0 | A1_VDE_MIXER_ZOOM, 0);
-	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY);
-	a1_display_clear_bits(a1, A1_VDE_DSC_ENABLE, A1_VDE_DSC_HDMI);
-	a1_display_clear_bits(a1, A1_VDE_TOP_MODULE_EN, BIT(0));
-	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY);
-
-	/*
-	 * Let the DMA come to a stop. A reset of the engine would reset the HDMI
-	 * transmitter behind it as well, and its PHY.
-	 */
-	a1_display_write(a1, A1_VDE_DMA_STOP_MODE, 1);
-	a1_display_write(a1, A1_VDE_DMA_STOP_ON, 1);
-	if (readl_poll_timeout(a1->base + A1_VDE_DMA_STOP_STATE, val, val == 1,
-			       1000, 100000))
-		drm_warn(crtc->dev, "The DMA does not stop\n");
+	a1_display_engine_stop(a1);
 
 	mutex_lock(&a1->cursor_lock);
 	a1_cursor_image_put(a1->cursor_image);
@@ -1851,6 +1865,56 @@ static const struct drm_mode_config_funcs a1_display_mode_config_funcs = {
 };
 
 /*
+ * Windows that the engine cannot fetch, which no commit that passed the check
+ * has, can stop the output for good: no more vblank interrupts, whatever is
+ * written. A stop of the engine and of its DMA brings it back. The planes
+ * keep their registers over it, the video windows are written again.
+ */
+static void a1_display_restart(struct a1_display *a1,
+			       const struct drm_crtc_state *crtc_state)
+{
+	u32 layers = a1->layer_en, mixer = a1->mixer_en;
+
+	a1_display_layers(a1, ~0, 0);
+	a1_display_engine_stop(a1);
+	a1_display_engine_start(a1);
+	a1_video_zoom_load(a1);
+	a1_display_layers(a1, ~0, layers);
+	a1_display_mixer(a1, ~0, mixer);
+	a1_video_program(a1, to_a1_crtc_state(crtc_state),
+			 &crtc_state->adjusted_mode);
+	a1->latch = 0;
+	a1_display_apply(a1, A1_VDE_TOP_SHADOW_APPLY | A1_VDE_TOP_SHADOW_CURSOR);
+}
+
+/* A flip that does not come with no vblank interrupt since is a stalled engine */
+static void a1_display_check_stall(struct drm_atomic_commit *state)
+{
+	struct a1_display *a1 = to_a1_display(state->dev);
+	struct drm_crtc_state *crtc_state;
+	struct drm_crtc *crtc;
+	unsigned int i;
+
+	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
+		struct drm_crtc_commit *commit = crtc_state->commit;
+		u32 frames;
+
+		if (!crtc_state->active || !commit ||
+		    wait_for_completion_timeout(&commit->flip_done,
+						msecs_to_jiffies(A1_VDE_STALL_MS)))
+			continue;
+
+		frames = READ_ONCE(a1->frames);
+		msleep(A1_VDE_STALL_MS);
+		if (frames != READ_ONCE(a1->frames))
+			continue;
+
+		drm_err(state->dev, "The output has stopped, restarting the engine\n");
+		a1_display_restart(a1, crtc_state);
+	}
+}
+
+/*
  * The layers are written after the CRTC is enabled: the engine keeps nothing
  * before. The old buffers stay until the events, which come with the latch.
  */
@@ -1862,6 +1926,8 @@ static void a1_display_commit_tail(struct drm_atomic_commit *state)
 	drm_atomic_helper_commit_modeset_enables(dev, state);
 	drm_atomic_helper_commit_planes(dev, state, DRM_PLANE_COMMIT_ACTIVE_ONLY);
 	drm_atomic_helper_fake_vblank(state);
+	/* before hw_done: no other commit writes the registers meanwhile */
+	a1_display_check_stall(state);
 	drm_atomic_helper_commit_hw_done(state);
 	drm_atomic_helper_wait_for_flip_done(dev, state);
 	drm_atomic_helper_cleanup_planes(dev, state);
