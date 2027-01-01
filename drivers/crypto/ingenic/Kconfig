@@ -61,3 +61,22 @@ config CRYPTO_DEV_INGENIC_RSA
 
 	  To compile this driver as a module, choose M here: the module
 	  will be called ingenic-rsa.
+
+config CRYPTO_DEV_INGENIC_JZLZMA
+	tristate "Ingenic JZLZMA decompression engine"
+	depends on MACH_INGENIC || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM && HAS_DMA
+	select CRYPTO_ACOMP2
+	select BITREVERSE
+	help
+	  Support for the decompression engine of the Ingenic T41 SoC, as a
+	  "jzlzma" acomp algorithm and as a function other drivers can call. JZLZMA is Ingenic's own format: it is not the LZMA
+	  of xz or lzma-alone files, which these engines cannot read, and
+	  nothing else in the kernel reads or writes it. The T32 and T33
+	  have such engines too; they are not supported, as they need the
+	  TNPU's clock and cannot run while the TNPU is in use.
+
+	  Say Y to unpack something before the root file system is mounted.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called ingenic-jzlzma.
