@@ -5026,6 +5026,14 @@ static const struct alg_test_desc alg_test_descs[] = {
 		.fips_allowed = 1,
 		.test = alg_test_null,
 	}, {
+		.alg = "jzlzma",
+		.test = alg_test_comp,
+		.suite = {
+			.comp = {
+				.decomp = __VECS(jzlzma_decomp_tv_template)
+			}
+		}
+	}, {
 		.alg = "krb5enc(cmac(camellia),cts(cbc(camellia)))",
 		.test = alg_test_aead,
 		.suite.aead = __VECS(krb5_test_camellia_cts_cmac)
