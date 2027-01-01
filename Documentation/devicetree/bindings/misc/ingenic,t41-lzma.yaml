@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/ingenic,t41-lzma.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Ingenic T41 JZLZMA decompression engine
+
+maintainers:
+  - Alfonso Gamboa <gtxent@gmail.com>
+
+description:
+  Unpacks Ingenic's JZLZMA containers from and to physical memory. It is a mode
+  of a BScaler and runs from ISPA.
+
+properties:
+  compatible:
+    const: ingenic,t41-lzma
+
+  reg:
+    maxItems: 1
+
+  clocks:
+    maxItems: 3
+
+  clock-names:
+    items:
+      - const: lzma
+      - const: ispa
+      - const: ivdc
+
+required:
+  - compatible
+  - reg
+  - clocks
+  - clock-names
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/ingenic,t41-cgu.h>
+
+    decompressor@132c0000 {
+        compatible = "ingenic,t41-lzma";
+        reg = <0x132c0000 0x1000>;
+        clocks = <&cgu T41_CLK_LZMA>, <&cgu T41_CLK_ISPA>,
+                 <&cgu T41_CLK_IVDC>;
+        clock-names = "lzma", "ispa", "ivdc";
+    };
