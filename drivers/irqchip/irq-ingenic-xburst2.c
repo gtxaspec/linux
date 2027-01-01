@@ -187,7 +187,8 @@ static int __init xb2_intc_of_init(struct device_node *node,
 	 * cores by the code that brings them up.
 	 */
 	err = request_irq(intc->parent_irq, xb2_intc_irq,
-			  IRQF_PERCPU | IRQF_NO_THREAD, "xburst2-intc", intc);
+			  IRQF_PERCPU | IRQF_NO_THREAD | IRQF_NO_SUSPEND,
+			  "xburst2-intc", intc);
 	if (err)
 		goto err_domain;
 
