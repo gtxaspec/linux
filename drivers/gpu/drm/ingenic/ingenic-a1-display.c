@@ -211,9 +211,8 @@
 #define A1_VDE_V0_MIN_CANVAS_W		240
 #define A1_VDE_V0_MIN_CANVAS_H		134
 
-/* the video layer's windows start at multiples of 8 bytes, and are 16 lines high */
+/* the video layer's windows start at multiples of 8 bytes */
 #define A1_VDE_V0_ALIGN			8
-#define A1_VDE_V0_LINES			16
 
 /* the planes from the bottom to the top, as the mixer stacks them */
 enum a1_display_zpos {
@@ -675,8 +674,8 @@ static int a1_video_geometry(const struct drm_plane_state *state,
 	g->win_y = g->sh == dh ? dst->y1 : (dst->y1 * g->crop_h / vd) & ~1;
 	g->end_x = g->win_x + (g->sw == dw ? g->sw :
 			       min(g->sw, DIV_ROUND_UP(dw * g->crop_w, hd)));
-	g->end_y = g->win_y + (g->sh == dh ? g->sh :
-			       min(g->sh, DIV_ROUND_UP(dh * g->crop_h, vd)));
+	g->end_y = g->win_y + ALIGN(g->sh == dh ? g->sh :
+				    min(g->sh, DIV_ROUND_UP(dh * g->crop_h, vd)), 2);
 	g->zoom = g->crop_w < hd || g->crop_h < vd;
 
 	if (g->zoom && (g->crop_w < A1_VDE_V0_MIN_CANVAS_W ||
@@ -800,9 +799,12 @@ static void a1_video_atomic_update(struct drm_plane *plane,
 			 (g.crop_w < mode->hdisplay ? A1_VDE_ZOOM_H : 0) |
 			 (g.crop_h < mode->vdisplay ? A1_VDE_ZOOM_V : 0));
 	a1_display_write(a1, A1_VDE_TOP_V0_WIN_START, g.win_y << 16 | g.win_x);
-	/* the area ends are what shows: the window may be higher than the plane */
+	/*
+	 * A window that reaches below the area's end underflows on every frame
+	 * and loses its last lines.
+	 */
 	a1_display_write(a1, A1_VDE_TOP_V0_WIN_SIZE,
-			 ALIGN(g.sh, A1_VDE_V0_LINES) << 16 | g.sw);
+			 (g.end_y - g.win_y) << 16 | g.sw);
 	a1_display_write(a1, A1_VDE_TOP_V0_AREA_X, g.end_x << 16);
 	a1_display_write(a1, A1_VDE_TOP_V0_AREA_Y, g.end_y << 16);
 
