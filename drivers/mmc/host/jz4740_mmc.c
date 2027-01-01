@@ -188,6 +188,7 @@ struct jz4740_mmc_host {
 	struct dma_chan *dma_rx;
 	struct dma_chan *dma_tx;
 	struct completion dma_done;
+	bool data_ended;
 	bool use_dma;
 
 /* The DMA trigger level is 8 words, that is to say, the DMA read
@@ -531,6 +532,14 @@ static void jz4740_mmc_end_data(struct jz4740_mmc_host *host,
 {
 	struct mmc_command *cmd = host->req->cmd;
 
+	/*
+	 * Called again after the STOP that follows a data error: the card
+	 * may still be busy then, leave the controller alone.
+	 */
+	if (host->data_ended)
+		return;
+	host->data_ended = true;
+
 	if (jz4740_mmc_data_dma(host, data)) {
 		unsigned long timeout = msecs_to_jiffies(JZ_MMC_DMA_TIMEOUT_MS);
 
@@ -594,18 +603,14 @@ static void jz4740_mmc_transfer_check_state(struct jz4740_mmc_host *host,
 	status = readl(host->base + JZ_REG_MMC_STATUS);
 	if (status & JZ_MMC_STATUS_WRITE_ERROR_MASK) {
 		if (status & (JZ_MMC_STATUS_TIMEOUT_WRITE)) {
-			host->req->cmd->error = -ETIMEDOUT;
 			data->error = -ETIMEDOUT;
 		} else {
-			host->req->cmd->error = -EIO;
 			data->error = -EIO;
 		}
 	} else if (status & JZ_MMC_STATUS_READ_ERROR_MASK) {
 		if (status & (JZ_MMC_STATUS_TIMEOUT_READ)) {
-			host->req->cmd->error = -ETIMEDOUT;
 			data->error = -ETIMEDOUT;
 		} else {
-			host->req->cmd->error = -EIO;
 			data->error = -EIO;
 		}
 	}
@@ -747,8 +752,18 @@ static void jz4740_mmc_timeout(struct timer_list *t)
 
 	jz4740_mmc_set_irq_enabled(host, JZ_MMC_IRQ_REQUEST, false);
 
-	host->req->cmd->error = -ETIMEDOUT;
-	host->state = JZ4740_MMC_STATE_DONE;
+	switch (host->state) {
+	case JZ4740_MMC_STATE_READ_RESPONSE:
+		host->req->cmd->error = -ETIMEDOUT;
+		break;
+	case JZ4740_MMC_STATE_TRANSFER_DATA:
+	case JZ4740_MMC_STATE_SEND_STOP:
+		host->req->data->error = -ETIMEDOUT;
+		break;
+	case JZ4740_MMC_STATE_DONE:
+		host->req->stop->error = -ETIMEDOUT;
+		break;
+	}
 	/* completion may sleep: leave it to the interrupt thread */
 	irq_wake_thread(host->irq, host);
 }
@@ -878,6 +893,9 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 		fallthrough;
 
 	case JZ4740_MMC_STATE_TRANSFER_DATA:
+		if (data->error)
+			goto data_done;
+
 		if (jz4740_mmc_data_dma(host, data)) {
 			/* Use DMA if enabled.
 			 * Data transfer direction is defined later by
@@ -894,8 +912,7 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 				 * coming: fail the request instead of waiting.
 				 */
 				data->error = ret;
-				host->state = JZ4740_MMC_STATE_DONE;
-				break;
+				goto data_done;
 			}
 			data->bytes_xfered = data->blocks * data->blksz;
 		} else if (data->flags & MMC_DATA_READ)
@@ -924,6 +941,13 @@ static irqreturn_t jz_mmc_irq_worker(int irq, void *devid)
 		fallthrough;
 
 	case JZ4740_MMC_STATE_SEND_STOP:
+data_done:
+		/* The controller may still be in the data phase */
+		if (data->error) {
+			sg_miter_stop(&host->miter);
+			jz4740_mmc_end_data(host, data);
+		}
+
 		if (!req->stop)
 			break;
 
@@ -985,7 +1009,6 @@ static irqreturn_t jz_mmc_irq(int irq, void *devid)
 				    JZ_MMC_STATUS_CRC_WRITE_ERROR)) {
 				if (cmd->data)
 					cmd->data->error = -EIO;
-				cmd->error = -EIO;
 			}
 
 			jz4740_mmc_set_irq_enabled(host, irq_reg, false);
@@ -1047,6 +1070,7 @@ static void jz4740_mmc_request(struct mmc_host *mmc, struct mmc_request *req)
 	struct jz4740_mmc_host *host = mmc_priv(mmc);
 
 	host->req = req;
+	host->data_ended = false;
 
 	jz4740_mmc_write_irq_reg(host, ~0);
 	jz4740_mmc_set_irq_enabled(host, JZ_MMC_IRQ_END_CMD_RES, true);
