@@ -81,7 +81,10 @@ struct hantro_irq {
  *				has them
  * @postproc_ref_pool:		allocate reference buffers for the pictures that are
  *				references, not for each capture buffer
- * @clk_off_when_idle:		the clock must not stay on between jobs
+ * @job_begin:			if set, the clocks are the variant's to switch and
+ *				are on only between this and job_end; runtime PM
+ *				leaves them alone and the interrupt is off outside
+ * @job_end:			can be called from the interrupt handler
  * @shared_devices:		an array of device ids that cannot run concurrently
  */
 struct hantro_variant {
@@ -109,7 +112,8 @@ struct hantro_variant {
 	unsigned int late_postproc : 1;
 	unsigned int vc8000d : 1;
 	unsigned int postproc_ref_pool : 1;
-	unsigned int clk_off_when_idle : 1;
+	void (*job_begin)(struct hantro_dev *vpu);
+	void (*job_end)(struct hantro_dev *vpu);
 	const struct of_device_id *shared_devices;
 };
 
@@ -212,6 +216,7 @@ struct hantro_dev {
 	struct platform_device *pdev;
 	struct device *dev;
 	struct clk_bulk_data *clocks;
+	int irq;		/* of a variant with job_begin */
 	struct reset_control *resets;
 	void __iomem **reg_bases;
 	void __iomem *enc_base;

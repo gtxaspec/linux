@@ -3,7 +3,10 @@
  * Ingenic A1: VC8000D decoder behind a command sequencer and a cache block
  */
 
+#include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/interrupt.h>
+#include <linux/soc/ingenic/a1-vpu.h>
 
 #include "hantro.h"
 #include "hantro_hw.h"
@@ -83,10 +86,21 @@ static const struct hantro_fmt a1_vdec_postproc_fmts[] = {
 	},
 };
 
-/* The decoder is driven through its own registers, the blocks around it stay off */
-static int a1_vdec_runtime_resume(struct hantro_dev *vpu)
+/*
+ * The decoder's clock must be off while the JPEG encoder works, and the two
+ * share a lock for that. A job of the encoder with the clock on leaves the
+ * next access to a register of the decoder hanging the SoC. So the clock is on
+ * for a job only, and nothing here touches a register outside one.
+ *
+ * The decoder is driven through its own registers, the blocks around it stay off
+ */
+static void a1_vdec_job_begin(struct hantro_dev *vpu)
 {
 	void __iomem *base = vpu->reg_bases[0];
+
+	ingenic_a1_vpu_lock();
+	/* the clocks are prepared, and enabling a gate does not fail */
+	WARN_ON(clk_bulk_enable(vpu->variant->num_clocks, vpu->clocks));
 
 	writel(A1_VCMD_CTRL_RESET, base + A1_VCMD_CTRL);
 	udelay(1);
@@ -100,7 +114,18 @@ static int a1_vdec_runtime_resume(struct hantro_dev *vpu)
 	writel(0, base + A1_CACHE_SHAPER_CTRL);
 	writel(A1_CACHE_INT_ALL, base + A1_CACHE_INT);
 
-	return 0;
+	enable_irq(vpu->irq);
+}
+
+static void a1_vdec_job_end(struct hantro_dev *vpu)
+{
+	/* called by the watchdog too: a late handler must be done with the clock */
+	disable_irq_nosync(vpu->irq);
+	if (!in_hardirq())
+		synchronize_irq(vpu->irq);
+
+	clk_bulk_disable(vpu->variant->num_clocks, vpu->clocks);
+	ingenic_a1_vpu_unlock();
 }
 
 static const struct hantro_codec_ops a1_vdec_codec_ops[] = {
@@ -133,12 +158,12 @@ const struct hantro_variant a1_vdec_variant = {
 	.postproc_ops = &hantro_vc8000d_postproc_ops,
 	.codec = HANTRO_H264_DECODER | HANTRO_HEVC_DECODER,
 	.codec_ops = a1_vdec_codec_ops,
-	.runtime_resume = a1_vdec_runtime_resume,
+	.job_begin = a1_vdec_job_begin,
+	.job_end = a1_vdec_job_end,
 	.irqs = a1_vdec_irqs,
 	.num_irqs = ARRAY_SIZE(a1_vdec_irqs),
 	.clk_names = a1_vdec_clk_names,
 	.num_clocks = ARRAY_SIZE(a1_vdec_clk_names),
 	.vc8000d = 1,
 	.postproc_ref_pool = 1,
-	.clk_off_when_idle = 1,
 };

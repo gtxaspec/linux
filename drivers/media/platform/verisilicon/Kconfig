@@ -67,6 +67,7 @@ config VIDEO_HANTRO_INGENIC
 	depends on MACH_INGENIC || COMPILE_TEST
 	depends on PM
 	default y
+	select INGENIC_A1_VPU_LOCK
 	help
 	  Enable support for the video decoder of the Ingenic A1.
 

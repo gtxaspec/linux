@@ -94,6 +94,8 @@ static void hantro_job_finish(struct hantro_ctx *ctx,
 {
 	struct hantro_dev *vpu = ctx->dev;
 
+	if (vpu->variant->job_end)
+		vpu->variant->job_end(vpu);
 	pm_runtime_put_autosuspend(vpu->dev);
 	hantro_job_finish_no_pm(ctx, result);
 }
@@ -178,6 +180,9 @@ static void device_run(void *priv)
 		hantro_job_finish_no_pm(ctx, VB2_BUF_STATE_ERROR);
 		return;
 	}
+
+	if (vpu->variant->job_begin)
+		vpu->variant->job_begin(vpu);
 
 	v4l2_m2m_buf_copy_metadata(src, dst);
 
@@ -1201,8 +1206,10 @@ static int hantro_probe(struct platform_device *pdev)
 		if (irq < 0)
 			return irq;
 
+		vpu->irq = irq;
 		ret = devm_request_irq(vpu->dev, irq,
-				       vpu->variant->irqs[i].handler, 0,
+				       vpu->variant->irqs[i].handler,
+				       vpu->variant->job_begin ? IRQF_NO_AUTOEN : 0,
 				       dev_name(vpu->dev), vpu);
 		if (ret) {
 			dev_err(vpu->dev, "Could not request %s IRQ.\n",
@@ -1219,7 +1226,7 @@ static int hantro_probe(struct platform_device *pdev)
 		}
 	}
 
-	pm_runtime_set_autosuspend_delay(vpu->dev, vpu->variant->clk_off_when_idle ? 0 : 100);
+	pm_runtime_set_autosuspend_delay(vpu->dev, 100);
 	pm_runtime_use_autosuspend(vpu->dev);
 	pm_runtime_enable(vpu->dev);
 
@@ -1303,6 +1310,10 @@ static void hantro_remove(struct platform_device *pdev)
 
 	v4l2_info(&vpu->v4l2_dev, "Removing %s\n", pdev->name);
 
+	/* a running job holds what job_begin took: let it end */
+	if (vpu->variant->job_end)
+		v4l2_m2m_suspend(vpu->m2m_dev);
+
 	media_device_unregister(&vpu->mdev);
 	hantro_remove_dec_func(vpu);
 	hantro_remove_enc_func(vpu);
@@ -1320,6 +1331,9 @@ static int hantro_runtime_resume(struct device *dev)
 {
 	struct hantro_dev *vpu = dev_get_drvdata(dev);
 	int ret;
+
+	if (vpu->variant->job_begin)
+		return 0;
 
 	ret = clk_bulk_enable(vpu->variant->num_clocks, vpu->clocks);
 	if (ret)
@@ -1342,7 +1356,8 @@ static int hantro_runtime_suspend(struct device *dev)
 {
 	struct hantro_dev *vpu = dev_get_drvdata(dev);
 
-	clk_bulk_disable(vpu->variant->num_clocks, vpu->clocks);
+	if (!vpu->variant->job_begin)
+		clk_bulk_disable(vpu->variant->num_clocks, vpu->clocks);
 	return 0;
 }
 
