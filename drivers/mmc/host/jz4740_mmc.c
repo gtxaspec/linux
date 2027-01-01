@@ -100,6 +100,12 @@
 #define JZ_MMC_IRQ_PRG_DONE BIT(1)
 #define JZ_MMC_IRQ_DATA_TRAN_DONE BIT(0)
 
+/* every source a request can be waiting for */
+#define JZ_MMC_IRQ_REQUEST (JZ_MMC_IRQ_TXFIFO_WR_REQ | \
+			    JZ_MMC_IRQ_RXFIFO_RD_REQ | \
+			    JZ_MMC_IRQ_END_CMD_RES | \
+			    JZ_MMC_IRQ_PRG_DONE | JZ_MMC_IRQ_DATA_TRAN_DONE)
+
 #define JZ_MMC_DMAC_DMA_SEL BIT(1)
 #define JZ_MMC_DMAC_DMA_EN BIT(0)
 
@@ -697,10 +703,12 @@ static void jz4740_mmc_timeout(struct timer_list *t)
 	if (!test_and_clear_bit(0, &host->waiting))
 		return;
 
-	jz4740_mmc_set_irq_enabled(host, JZ_MMC_IRQ_END_CMD_RES, false);
+	jz4740_mmc_set_irq_enabled(host, JZ_MMC_IRQ_REQUEST, false);
 
 	host->req->cmd->error = -ETIMEDOUT;
-	jz4740_mmc_request_done(host);
+	host->state = JZ4740_MMC_STATE_DONE;
+	/* completion may sleep: leave it to the interrupt thread */
+	irq_wake_thread(host->irq, host);
 }
 
 static void jz4740_mmc_read_response(struct jz4740_mmc_host *host,
