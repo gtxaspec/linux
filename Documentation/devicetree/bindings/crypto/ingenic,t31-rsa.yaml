@@ -11,12 +11,23 @@ maintainers:
 
 description:
   The RSA engine in Ingenic T-series SoCs computes modular exponentiations
-  on 1024 and 2048-bit operands, which covers RSA encryption, decryption,
-  signing and verification with keys of up to 2048 bits.
+  on operands of up to 2048 bits, which covers RSA encryption, decryption,
+  signing and verification with keys of that size. The T33 engine has its
+  own register layout.
 
 properties:
   compatible:
-    const: ingenic,t31-rsa
+    oneOf:
+      - enum:
+          - ingenic,t31-rsa
+          - ingenic,t33-rsa
+      - items:
+          - enum:
+              - ingenic,t23-rsa
+              - ingenic,t32-rsa
+              - ingenic,t40-rsa
+              - ingenic,t41-rsa
+          - const: ingenic,t31-rsa
 
   reg:
     maxItems: 1
