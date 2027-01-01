@@ -579,6 +579,22 @@
 		clocks = <&cgu T41_CLK_HASH>;
 	};
 
+	/*
+	 * A BScaler in another mode: for boards that leave that one alone. A
+	 * second engine, at 0x132e0000, does not finish a run while the
+	 * camera's drivers are loaded, and is left out.
+	 */
+	lzma: decompressor@132c0000 {
+		compatible = "ingenic,t41-lzma";
+		reg = <0x132c0000 0x1000>;
+
+		clocks = <&cgu T41_CLK_LZMA>, <&cgu T41_CLK_ISPA>,
+			 <&cgu T41_CLK_IVDC>;
+		clock-names = "lzma", "ispa", "ivdc";
+
+		status = "disabled";
+	};
+
 	aes: crypto@13430000 {
 		compatible = "ingenic,t41-aes", "ingenic,t31-aes";
 		reg = <0x13430000 0x100>;
